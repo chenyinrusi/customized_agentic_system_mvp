@@ -2,13 +2,13 @@
 import { useState } from "react";
 import { MessageSquare, Plus, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 import type { ChatSession } from "@/lib/types";
-import { deleteSession, createSession, saveSession, setActiveSession } from "@/lib/storage";
+import { deleteSession, setActiveSession } from "@/lib/storage";
 
 interface Props {
   sessions: ChatSession[];
   activeId: string | null;
   onSwitch: (session: ChatSession) => void;
-  onNew: (session: ChatSession) => void;
+  onNew: () => void;
   onDelete: (id: string) => void;
 }
 
@@ -16,10 +16,7 @@ export default function Sidebar({ sessions, activeId, onSwitch, onNew, onDelete 
   const [collapsed, setCollapsed] = useState(false);
 
   const handleNew = () => {
-    const session = createSession();
-    saveSession(session);
-    setActiveSession(session.id);
-    onNew(session);
+    onNew();
   };
 
   const handleDelete = (e: React.MouseEvent, id: string) => {

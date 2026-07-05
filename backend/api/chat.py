@@ -466,6 +466,7 @@ async def approve_tool(req: ToolApprovalRequest):
 @router.get("/pending-approvals")
 async def list_pending_approvals():
     """List all pending tool approvals."""
+    _cleanup_stale_approvals()
     return {
         "pending": [
             {
