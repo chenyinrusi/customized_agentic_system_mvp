@@ -88,7 +88,8 @@ export async function* streamChat(
     buffer += decoder.decode(value, { stream: true });
 
     // Split by double newline (SSE event boundary)
-    const parts = buffer.split("\n\n");
+    // Normalize \r\n to \n first since sse-starlette sends CRLF
+    const parts = buffer.replace(/\r\n/g, "\n").split("\n\n");
     buffer = parts.pop() || "";
 
     for (const part of parts) {
