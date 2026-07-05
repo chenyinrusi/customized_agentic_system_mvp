@@ -14,7 +14,7 @@ from src.core.message import Message, Role
 from src.tools import (
     ToolRegistry, ReadFileTool, ListDirTool, SearchContentTool,
     GitStatusTool, GitDiffTool, GitLogTool, GitBranchTool,
-    WriteFileTool, EditFileTool,
+    WriteFileTool, EditFileTool, DeleteFileTool,
 )
 from src.governance import GovernanceGate, AuditLogger, ToolAuditEvent, GateResult
 from src.utils.metrics import TOOL_CALLS_TOTAL
@@ -98,6 +98,7 @@ def _get_tool_registry() -> ToolRegistry:
         if write_mode != "off":
             r.register(WriteFileTool(workspace="."))
             r.register(EditFileTool(workspace="."))
+            r.register(DeleteFileTool(workspace="."))
             logger.info(f"Write tools registered (mode={write_mode})")
         else:
             logger.info("Write tools disabled (mode=off)")

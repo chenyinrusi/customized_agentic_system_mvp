@@ -1,4 +1,4 @@
-"""Writable file tools — write_file / edit_file with governance approval (v0.3.0)."""
+"""Writable file tools — write_file / edit_file / delete_file with governance approval (v0.3.0)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -157,3 +157,56 @@ class EditFileTool(BaseTool):
             return ToolResult(success=False, error=f"Permission denied: {path}")
         except Exception as e:
             return ToolResult(success=False, error=f"Edit error: {e}")
+
+
+class DeleteFileTool(BaseTool):
+    """Delete a file from the workspace."""
+
+    name = "delete_file"
+    description = "Permanently delete a file from the filesystem. Use with caution — this cannot be undone. To delete all files in a directory, call this once per file."
+    risk_level = "moderate"
+    role_required = "developer"
+    idempotent = False
+    parameters = {
+        "type": "object",
+        "properties": {
+            "path": {
+                "type": "string",
+                "description": "Path to the file to delete",
+            },
+        },
+        "required": ["path"],
+    }
+
+    def __init__(self, workspace: str = "."):
+        self.workspace = Path(workspace).resolve()
+
+    async def execute(self, path: str, _allow_outside: bool = False) -> ToolResult:
+        try:
+            resolved = _resolve_path(path, self.workspace, allow_outside=_allow_outside)
+            if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
+                return ToolResult(
+                    success=False,
+                    error=f"POLICY_BLOCK: Path '{path}' is outside workspace ({self.workspace})",
+                )
+            if not resolved.exists():
+                return ToolResult(success=False, error=f"File not found: {path}")
+            if not resolved.is_file():
+                return ToolResult(success=False, error=f"Not a file: {path}")
+
+            file_size = resolved.stat().st_size
+            resolved.unlink()
+            return ToolResult(
+                success=True,
+                data={
+                    "path": str(path),
+                    "bytes_freed": file_size,
+                    "message": f"Deleted {path} ({file_size} bytes)",
+                },
+            )
+        except ValueError as e:
+            return ToolResult(success=False, error=str(e))
+        except PermissionError:
+            return ToolResult(success=False, error=f"Permission denied: {path}")
+        except Exception as e:
+            return ToolResult(success=False, error=f"Delete error: {e}")

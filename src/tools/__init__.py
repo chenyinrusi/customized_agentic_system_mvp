@@ -2,7 +2,7 @@
 from .base import BaseTool, ToolResult, ToolRegistry
 from .file_tools import ReadFileTool, ListDirTool, SearchContentTool
 from .git_tools import GitStatusTool, GitDiffTool, GitLogTool, GitBranchTool
-from .write_tools import WriteFileTool, EditFileTool
+from .write_tools import WriteFileTool, EditFileTool, DeleteFileTool
 
 __all__ = [
     "BaseTool",
@@ -17,4 +17,5 @@ __all__ = [
     "GitBranchTool",
     "WriteFileTool",
     "EditFileTool",
+    "DeleteFileTool",
 ]
