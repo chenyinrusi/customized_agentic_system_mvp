@@ -12,5 +12,7 @@ out/
 *.log
 logs/
 *.tsbuildinfo
+.pytest_cache/
+screenshots/
 .DS_Store
 Thumbs.db
