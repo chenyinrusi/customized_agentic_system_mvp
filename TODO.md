@@ -12,10 +12,18 @@
 
 - [ ] **CI/CD** — GitHub Actions: lint + test + Docker build
 - [x] **后端可观测性** — 请求追踪 trace_id + Prometheus /metrics 端点
-- [ ] **Adapters 代码去重** — 将三个 adapter 共通的 tool_calls 解析逻辑提取到 BaseLLM
-- [ ] **Stats 分页** — stats API 全量加载改为流式分页，防止 JSONL 文件过大时 OOM
-- [x] **前端测试** — Vitest 覆盖 storage / api 模块（17 个测试）
+- [x] **Adapters 代码去重** — 将三个 adapter 共通的 tool_calls 解析逻辑提取到 BaseLLM
+- [x] **Stats 流式聚合** — stats API 已改为流式读取 JSONL，使用滑动窗口避免 OOM
+- [x] **前端测试** — Vitest 覆盖 storage / api 模块（20 个测试）
 - [x] **多语言文档** — 英文版 README / ROADMAP / SECURITY
+
+## 待办
+
+- [ ] **路径越界 approval** — 允许用户批准工具访问 workspace 外部的文件
+      - `GovernanceGate` 注入扫描中，路径越界模式 (`..`, `../`) 改为 `requires_approval=True`
+      - `ToolRegistry.execute()` / 工具类添加 `allow_outside` 参数跳过路径检查
+      - `chat.py` 中路径越界触发 approval 流程，`approve-tool` 端点支持批准后越界执行
+      - 前端已有 approval UI，路径越界时需展示被拦截的路径
 
 ## 已知技术债务
 
