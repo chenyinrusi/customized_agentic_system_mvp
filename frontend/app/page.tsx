@@ -53,7 +53,6 @@ export default function ChatPage() {
       for (let i = 0; i < messages.length; i++) {
         history.push({ role: messages[i].role, content: messages[i].content });
       }
-      history.push({ role: "user", content: text });
 
       const gen = streamChat(text, provider, model, "You are a helpful AI assistant. Respond in the same language as the user.", history);
       for await (const chunk of gen) {

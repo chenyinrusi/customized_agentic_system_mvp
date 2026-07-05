@@ -29,7 +29,7 @@ async def lifespan(app: FastAPI):
     logger.info("MVP backend shutting down")
 
 
-app = FastAPI(title="Agentic System MVP", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Agentic System MVP", version="0.2.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -42,7 +42,7 @@ app.add_middleware(
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "version": "0.1.0"}
+    return {"status": "ok", "version": "0.2.0"}
 
 
 from backend.api.chat import router as chat_router
