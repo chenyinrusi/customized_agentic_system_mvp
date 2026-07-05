@@ -1,0 +1,211 @@
+"use client";
+import { useState, useRef, useEffect } from "react";
+import { Send, Bot, User } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { streamChat, fetchProviders } from "@/lib/api";
+import type { ChatMessage } from "@/lib/types";
+
+export default function ChatPage() {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [provider, setProvider] = useState("deepseek");
+  const [model, setModel] = useState("");
+  const [providers, setProviders] = useState<Record<string, any>>({});
+  const chatEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    fetchProviders().then(setProviders).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  const handleSend = async () => {
+    const text = input.trim();
+    if (!text || loading) return;
+
+    const userMsg: ChatMessage = { role: "user", content: text };
+    setMessages((prev) => [...prev, userMsg]);
+    setInput("");
+    setLoading(true);
+
+    const assistantMsg: ChatMessage = { role: "assistant", content: "" };
+    setMessages((prev) => [...prev, assistantMsg]);
+
+    try {
+      const history: Array<{ role: string; content: string }> = [];
+      for (let i = 0; i < messages.length; i++) {
+        history.push({ role: messages[i].role, content: messages[i].content });
+      }
+      history.push({ role: "user", content: text });
+
+      const gen = streamChat(text, provider, model, "You are a helpful AI assistant. Respond in the same language as the user.", history);
+      for await (const chunk of gen) {
+        if (chunk.type === "text") {
+          setMessages((prev) => {
+            const updated = [...prev];
+            updated[updated.length - 1] = {
+              ...updated[updated.length - 1],
+              content: updated[updated.length - 1].content + chunk.content,
+            };
+            return updated;
+          });
+        } else if (chunk.type === "error") {
+          setMessages((prev) => {
+            const updated = [...prev];
+            updated[updated.length - 1] = {
+              ...updated[updated.length - 1],
+              content: `Error: ${chunk.content}`,
+            };
+            return updated;
+          });
+        }
+      }
+    } catch (e: any) {
+      setMessages((prev) => {
+        const updated = [...prev];
+        updated[updated.length - 1] = {
+          ...updated[updated.length - 1],
+          content: `Error: ${e.message || "Connection failed"}`,
+        };
+        return updated;
+      });
+    }
+    setLoading(false);
+    inputRef.current?.focus();
+  };
+
+  const modelsForProvider = providers[provider]?.models || [];
+  const selectedModel = model || (modelsForProvider[0]?.[0] || "");
+
+  return (
+    <div style={{ maxWidth: 800, margin: "0 auto", padding: 20, display: "flex", flexDirection: "column", height: "calc(100vh - 49px)" }}>
+      {/* Model selector */}
+      <div style={{ display: "flex", gap: 12, marginBottom: 16, alignItems: "center" }}>
+        <select
+          value={provider}
+          onChange={(e) => { setProvider(e.target.value); setModel(""); }}
+          style={{
+            background: "var(--surface)", color: "var(--text)", border: "1px solid #444",
+            borderRadius: 6, padding: "6px 10px", fontSize: 14,
+          }}
+        >
+          {Object.entries(providers).map(([k, v]) => (
+            <option key={k} value={k}>{v.label}</option>
+          ))}
+        </select>
+        <select
+          value={selectedModel}
+          onChange={(e) => setModel(e.target.value)}
+          style={{
+            background: "var(--surface)", color: "var(--text)", border: "1px solid #444",
+            borderRadius: 6, padding: "6px 10px", fontSize: 14, flex: 1, maxWidth: 300,
+          }}
+        >
+          {modelsForProvider.map(([id, label]: [string, string]) => (
+            <option key={id} value={id}>{label}</option>
+          ))}
+        </select>
+      </div>
+
+      {/* Messages */}
+      <div style={{ flex: 1, overflow: "auto", marginBottom: 16 }}>
+        {messages.length === 0 && (
+          <div style={{ textAlign: "center", color: "var(--muted)", marginTop: 100 }}>
+            <Bot size={48} style={{ margin: "0 auto 16px", opacity: 0.3 }} />
+            <p>Start a conversation — messages are streamed in real-time.</p>
+          </div>
+        )}
+        {messages.map((msg, i) => (
+          <div
+            key={i}
+            style={{
+              padding: "12px 16px",
+              marginBottom: 8,
+              borderRadius: 8,
+              background: msg.role === "assistant" ? "var(--surface)" : "transparent",
+              border: msg.role === "assistant" ? "1px solid #333" : "none",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+              {msg.role === "user" ? (
+                <User size={16} color="var(--accent)" />
+              ) : (
+                <Bot size={16} color="var(--green)" />
+              )}
+              <span style={{ fontWeight: 600, fontSize: 13, color: "var(--muted)" }}>
+                {msg.role === "user" ? "You" : "Assistant"}
+              </span>
+            </div>
+            <div style={{ fontSize: 14, lineHeight: 1.6, wordBreak: "break-word" }}>
+              {msg.role === "assistant" ? (
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                  {msg.content || (loading && i === messages.length - 1 ? "▊" : "")}
+                </ReactMarkdown>
+              ) : (
+                msg.content
+              )}
+            </div>
+            {loading && i === messages.length - 1 && msg.role === "assistant" && msg.content && (
+              <span style={{ color: "var(--accent)", fontSize: 12 }}>typing...</span>
+            )}
+          </div>
+        ))}
+        <div ref={chatEndRef} />
+      </div>
+
+      {/* Input */}
+      <div style={{ display: "flex", gap: 10 }}>
+        <textarea
+          ref={inputRef}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              handleSend();
+            }
+          }}
+          placeholder="Type a message... (Enter to send, Shift+Enter for new line)"
+          disabled={loading}
+          rows={2}
+          style={{
+            flex: 1,
+            background: "var(--surface)",
+            color: "var(--text)",
+            border: "1px solid #444",
+            borderRadius: 8,
+            padding: "10px 14px",
+            fontSize: 14,
+            resize: "none",
+            outline: "none",
+          }}
+        />
+        <button
+          onClick={handleSend}
+          disabled={loading || !input.trim()}
+          style={{
+            background: loading ? "#333" : "var(--accent)",
+            color: loading ? "var(--muted)" : "#000",
+            border: "none",
+            borderRadius: 8,
+            padding: "10px 16px",
+            cursor: loading ? "not-allowed" : "pointer",
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            fontWeight: 600,
+            fontSize: 14,
+          }}
+        >
+          <Send size={16} />
+          Send
+        </button>
+      </div>
+    </div>
+  );
+}

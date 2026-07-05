@@ -1,0 +1,27 @@
+# Security Policy
+
+## Important
+
+This is an **autonomous agent system** that can call AI APIs. Treat every deployment as security-sensitive.
+
+### Critical defaults
+
+- **`AGENT_API_KEY` is empty by default** — all API endpoints are unauthenticated.
+  Never expose the backend beyond localhost without setting a strong `AGENT_API_KEY`.
+- Never commit `.env` to version control — it contains API keys.
+
+### Hardening checklist
+
+1. Set `AGENT_API_KEY` to a strong random value
+2. Set `CORS_ORIGINS` to explicit origins
+3. Put the service behind a reverse proxy with TLS for production
+4. Set real API keys in `.env` from `.env.example`
+
+## Reporting a vulnerability
+
+Please **do not open public issues for security vulnerabilities.**
+Email the maintainer with a clear description, reproduction steps, and impact.
+
+## Supported versions
+
+Only the latest release is supported.

@@ -1,0 +1,24 @@
+version: "3.9"
+services:
+  backend:
+    build: .
+    ports:
+      - "8020:8020"
+    env_file: .env
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8020
+    volumes:
+      - ./logs:/app/logs
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8020
+      - NEXT_PUBLIC_AGENT_API_KEY=${AGENT_API_KEY:-}
+    depends_on:
+      - backend
+    restart: unless-stopped

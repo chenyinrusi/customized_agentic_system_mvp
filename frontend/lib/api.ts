@@ -1,0 +1,104 @@
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8020").replace(/\/+$/, "");
+const API_KEY = (process.env.NEXT_PUBLIC_AGENT_API_KEY || "").trim();
+
+import type {
+  StatsSummary, SessionsResponse, FilterOptions,
+  TrendsResponse, BudgetInfo,
+} from "./types";
+
+function headers(): Record<string, string> {
+  const h: Record<string, string> = { "Content-Type": "application/json" };
+  if (API_KEY) h["X-API-Key"] = API_KEY;
+  return h;
+}
+
+// ── Chat ──
+
+export async function fetchProviders() {
+  const res = await fetch(`${API_BASE}/chat/providers`, { headers: headers() });
+  return res.json();
+}
+
+export async function* streamChat(
+  message: string,
+  provider = "deepseek",
+  model = "",
+  systemPrompt = "You are a helpful AI assistant. Respond in the same language as the user.",
+  history: Array<{ role: string; content: string }> = [],
+): AsyncGenerator<{ type: "text" | "done" | "error"; content: string }> {
+  const res = await fetch(`${API_BASE}/chat/stream`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({ message, provider, model, system_prompt: systemPrompt, history }),
+  });
+
+  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() || "";
+
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      try {
+        const json = JSON.parse(line);
+        if (json.event === "text" || json.event === "done" || json.event === "error") {
+          const data = JSON.parse(json.data);
+          yield { type: json.event, content: data.content || data.error || "" };
+        }
+      } catch { /* skip partial */ }
+    }
+  }
+}
+
+// ── Stats ──
+
+export async function getFilterOptions(): Promise<FilterOptions> {
+  const res = await fetch(`${API_BASE}/stats/filters`, { headers: headers() });
+  return res.json();
+}
+
+export async function getStatsSummary(params: Record<string, string | number> = {}): Promise<StatsSummary> {
+  const qs = new URLSearchParams(
+    Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)]))
+  ).toString();
+  const res = await fetch(`${API_BASE}/stats/summary?${qs}`, { headers: headers() });
+  return res.json();
+}
+
+export async function getSessions(params: Record<string, string | number> = {}): Promise<SessionsResponse> {
+  const qs = new URLSearchParams(
+    Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)]))
+  ).toString();
+  const res = await fetch(`${API_BASE}/stats/sessions?${qs}`, { headers: headers() });
+  return res.json();
+}
+
+export async function getTrends(
+  bucket: "hour" | "day",
+  params: Record<string, string> = {},
+): Promise<TrendsResponse> {
+  const qs = new URLSearchParams({ bucket, ...params }).toString();
+  const res = await fetch(`${API_BASE}/stats/trends?${qs}`, { headers: headers() });
+  return res.json();
+}
+
+export async function getBudgetInfo(): Promise<BudgetInfo> {
+  const res = await fetch(`${API_BASE}/stats/budget`, { headers: headers() });
+  return res.json();
+}
+
+export async function rateCall(recordId: string, quality: "good" | "bad") {
+  const res = await fetch(`${API_BASE}/stats/rate?record_id=${recordId}&quality=${quality}`, {
+    method: "POST",
+    headers: headers(),
+  });
+  return res.json();
+}
