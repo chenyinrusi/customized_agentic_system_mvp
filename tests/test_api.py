@@ -140,3 +140,86 @@ class TestStatsEndpoints:
         assert response.status_code == 200
         data = response.json()
         assert "budget_limit" in data
+
+    def test_summary_pagination(self, client, mock_stats_jsonl):
+        """limit/offset pagination for recent records."""
+        response = client.get("/stats/summary?limit=2&offset=0")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["total_calls"] == 5
+        assert len(data["recent"]) == 2
+        # First page should have the most recent records (last written)
+        assert data["recent"][0]["model"] == "model-e"
+
+        response = client.get("/stats/summary?limit=2&offset=2")
+        data = response.json()
+        assert len(data["recent"]) == 2
+        assert data["recent"][0]["model"] == "model-c"
+
+        response = client.get("/stats/summary?limit=2&offset=4")
+        data = response.json()
+        assert len(data["recent"]) == 1
+        assert data["recent"][0]["model"] == "model-a"
+
+    def test_summary_filters(self, client, mock_stats_jsonl):
+        """Filter by agent and model."""
+        resp = client.get("/stats/summary?agent=agent-x&model=model-b")
+        assert resp.status_code == 200
+        data = resp.json()
+        # Only one record has agent=agent-x AND model=model-b
+        assert data["total_calls"] == 1
+
+    def test_sessions_pagination(self, client, mock_stats_jsonl):
+        """Sessions endpoint respects limit/offset."""
+        resp = client.get("/stats/sessions?limit=2&offset=0")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["total"] == 3  # 3 unique sessions in mock data
+        assert len(data["sessions"]) == 2
+
+        resp = client.get("/stats/sessions?limit=2&offset=2")
+        data = resp.json()
+        assert len(data["sessions"]) == 1
+
+    def test_streaming_survives_empty_file(self, client, monkeypatch, tmp_path):
+        """All endpoints return valid responses when JSONL is empty."""
+        empty = tmp_path / "empty.jsonl"
+        empty.write_text("", encoding="utf-8")
+        import backend.api.stats as stats_mod
+        monkeypatch.setattr(stats_mod, "_stats_path", lambda: empty)
+
+        for url in ["/stats/summary", "/stats/filters", "/stats/sessions",
+                     "/stats/trends", "/stats/budget"]:
+            resp = client.get(url)
+            assert resp.status_code == 200, f"{url} should return 200"
+            assert isinstance(resp.json(), dict), f"{url} should return json"
+
+    def test_streaming_survives_corrupt_lines(self, client, monkeypatch, tmp_path):
+        """Corrupt JSONL lines are silently skipped."""
+        corrupt = tmp_path / "corrupt.jsonl"
+        corrupt.write_text(
+            '{"agent_name":"ok","model":"m1","timestamp":"2026-01-01T00:00:00Z","record_id":"r1"}\n'
+            'not valid json\n'
+            '\n'
+            '{"agent_name":"ok","model":"m2","timestamp":"2026-01-02T00:00:00Z","record_id":"r2"}\n',
+            encoding="utf-8",
+        )
+        import backend.api.stats as stats_mod
+        monkeypatch.setattr(stats_mod, "_stats_path", lambda: corrupt)
+
+        resp = client.get("/stats/summary")
+        data = resp.json()
+        assert data["total_calls"] == 2  # corrupt line skipped
+        assert len(data["recent"]) == 2
+
+    def test_rate_endpoint(self, client, mock_stats_jsonl):
+        """POST /stats/rate updates a record's quality field."""
+        resp = client.post("/stats/rate?record_id=r1&quality=good")
+        assert resp.status_code == 200
+        assert resp.json()["success"] is True
+
+        # Verify the record was updated
+        summary = client.get("/stats/summary").json()
+        rated = [r for r in summary["recent"] if r["record_id"] == "r1"]
+        assert len(rated) == 1
+        assert rated[0]["quality"] == "good"

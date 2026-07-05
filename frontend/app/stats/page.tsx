@@ -1,15 +1,46 @@
 "use client";
 import { useState, useEffect, useCallback } from "react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
-import { Loader2, RefreshCw } from "lucide-react";
+import { Loader2, RefreshCw, ChevronLeft, ChevronRight } from "lucide-react";
 import { getStatsSummary, getSessions, getFilterOptions, getBudgetInfo, getTrends, AuthError, getApiKey } from "@/lib/api";
-import type { StatsSummary, SessionReport, FilterOptions, BudgetInfo, TrendPoint } from "@/lib/types";
+import type { StatsSummary, SessionReport, FilterOptions, BudgetInfo, TrendPoint, LLMCallRecord } from "@/lib/types";
 
 const COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4"];
 
 const fmtNum = (n: number) => n >= 1000000 ? `${(n/1e6).toFixed(1)}M` : n >= 1000 ? `${(n/1000).toFixed(1)}k` : String(n);
 const fmtCost = (c: number) => c >= 0.01 ? `$${c.toFixed(2)}` : `$${c.toFixed(4)}`;
 const fmtMs = (ms: number) => ms >= 60000 ? `${(ms/60000).toFixed(1)}m` : ms >= 1000 ? `${(ms/1000).toFixed(1)}s` : `${ms}ms`;
+
+// ── Pagination component ──
+
+function PaginationBar({ page, limit, total, setPage, setLimit }: {
+  page: number; limit: number; total: number;
+  setPage: (p: number) => void; setLimit: (l: number) => void;
+}) {
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 13, marginTop: 8 }}>
+      <button onClick={() => setPage(page - 1)} disabled={page <= 1}
+        style={{ background: "var(--surface)", color: "var(--text)", border: "1px solid #444", borderRadius: 6, padding: "4px 8px", cursor: page > 1 ? "pointer" : "default", opacity: page > 1 ? 1 : 0.4, display: "flex", alignItems: "center", gap: 4 }}>
+        <ChevronLeft size={14} /> Prev
+      </button>
+      <span style={{ color: "var(--muted)" }}>{page} / {totalPages}</span>
+      <button onClick={() => setPage(page + 1)} disabled={page >= totalPages}
+        style={{ background: "var(--surface)", color: "var(--text)", border: "1px solid #444", borderRadius: 6, padding: "4px 8px", cursor: page < totalPages ? "pointer" : "default", opacity: page < totalPages ? 1 : 0.4, display: "flex", alignItems: "center", gap: 4 }}>
+        Next <ChevronRight size={14} />
+      </button>
+      <span style={{ color: "var(--muted)", marginLeft: 8 }}>{total} total</span>
+      <select value={limit} onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
+        style={{ background: "var(--surface)", color: "var(--text)", border: "1px solid #444", borderRadius: 6, padding: "4px 6px", fontSize: 12, marginLeft: "auto" }}>
+        <option value={10}>10/page</option>
+        <option value={20}>20/page</option>
+        <option value={50}>50/page</option>
+      </select>
+    </div>
+  );
+}
+
+// ── Main Page ──
 
 export default function StatsPage() {
   const [data, setData] = useState<StatsSummary | null>(null);
@@ -22,26 +53,34 @@ export default function StatsPage() {
   const [filters, setFilters] = useState({ agent: "", model: "", session: "", date_from: "", date_to: "" });
   const [authRequired, setAuthRequired] = useState(false);
 
+  // Pagination state
+  const [sessionPage, setSessionPage] = useState(1);
+  const [sessionLimit, setSessionLimit] = useState(20);
+  const [sessionTotal, setSessionTotal] = useState(0);
+
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       const [summary, sessResp, budgetData, trendData] = await Promise.all([
         getStatsSummary(filters),
-        getSessions(filters),
+        getSessions({ ...filters, limit: sessionLimit, offset: (sessionPage - 1) * sessionLimit }),
         getBudgetInfo().catch(() => null),
         getTrends(trendBucket, filters).catch(() => ({ points: [] })),
       ]);
       setData(summary);
       setSessions(sessResp.sessions);
+      setSessionTotal(sessResp.total);
       setBudget(budgetData);
       setTrends(trendData.points || []);
     } catch (e) {
       if (e instanceof AuthError) setAuthRequired(true);
     }
     setLoading(false);
-  }, [filters, trendBucket]);
+  }, [filters, trendBucket, sessionPage, sessionLimit]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
+  // Reset session page when filters change
+  useEffect(() => { setSessionPage(1); }, [filters]);
   useEffect(() => {
     getFilterOptions()
       .then(setFilterOptions)
@@ -67,79 +106,71 @@ export default function StatsPage() {
             Authentication required
           </div>
           <div style={{ fontSize: 13, color: "var(--muted)" }}>
-            Set your API key on the <a href="/" style={{ color: "var(--accent)" }}>Chat page</a> first.
+            Set your API key in the sidebar to access statistics.
           </div>
         </div>
       )}
 
       {/* Filters */}
-      {filterOptions && (
-        <div style={{ display: "flex", gap: 10, marginBottom: 20, flexWrap: "wrap" }}>
-          <FilterSelect label="Agent" options={filterOptions.agents} value={filters.agent} onChange={(v) => setFilters({ ...filters, agent: v })} />
-          <FilterSelect label="Model" options={filterOptions.models} value={filters.model} onChange={(v) => setFilters({ ...filters, model: v })} />
-          <input type="date" value={filters.date_from} onChange={(e) => setFilters({ ...filters, date_from: e.target.value })}
-            style={inputStyle} title="From date" />
-          <input type="date" value={filters.date_to} onChange={(e) => setFilters({ ...filters, date_to: e.target.value })}
-            style={inputStyle} title="To date" />
+      {filterOptions && !authRequired && (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
+          <FilterSelect label="Agent" options={filterOptions.agents} value={filters.agent}
+            onChange={(v) => setFilters((f) => ({ ...f, agent: v }))} />
+          <FilterSelect label="Model" options={filterOptions.models} value={filters.model}
+            onChange={(v) => setFilters((f) => ({ ...f, model: v }))} />
+          <Select label="Bucket" options={["hour", "day"]} value={trendBucket}
+            onChange={(v) => setTrendBucket(v as "hour" | "day")} />
+          <input type="date" value={filters.date_from} onChange={(e) => setFilters((f) => ({ ...f, date_from: e.target.value }))}
+            style={{ ...inputStyle, maxWidth: 150 }} title="Date from" />
+          <input type="date" value={filters.date_to} onChange={(e) => setFilters((f) => ({ ...f, date_to: e.target.value }))}
+            style={{ ...inputStyle, maxWidth: 150 }} title="Date to" />
         </div>
       )}
 
-      {loading && !data ? (
-        <div style={{ textAlign: "center", padding: 60 }}><Loader2 size={32} style={{ animation: "spin 1s linear infinite", color: "var(--accent)" }} /></div>
+      {loading ? (
+        <div style={{ display: "flex", justifyContent: "center", padding: 60 }}>
+          <Loader2 size={32} className="animate-spin" style={{ animation: "spin 1s linear infinite" }} />
+        </div>
       ) : data ? (
         <>
           {/* KPI Cards */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 14, marginBottom: 28 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: 12, marginBottom: 20 }}>
             <KpiCard label="Total Calls" value={fmtNum(data.total_calls)} />
-            <KpiCard label="Input Tokens" value={fmtNum(data.tokens_in)} />
-            <KpiCard label="Output Tokens" value={fmtNum(data.tokens_out)} />
-            <KpiCard label="Total Cost" value={fmtCost(data.cost_usd)} />
-            <KpiCard label="Avg Duration" value={fmtMs(data.total_calls > 0 ? data.duration_ms / data.total_calls : 0)} />
+            <KpiCard label="Tokens" value={fmtNum(data.total_tokens)} />
+            <KpiCard label="Cost" value={fmtCost(data.cost_usd)} />
+            <KpiCard label="Avg Duration" value={data.total_calls ? fmtMs(Math.round(data.duration_ms / data.total_calls)) : "0ms"} />
           </div>
 
-          {/* Budget Bar */}
-          {budget && (
-            <div style={{ marginBottom: 28, padding: 16, background: "var(--surface)", borderRadius: 8, border: "1px solid #333" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8, fontSize: 14 }}>
-                <span>Daily Budget</span>
-                <span style={{ color: budget.budget_remaining > 0 ? "var(--green)" : "var(--red)" }}>
-                  {fmtCost(budget.total_cost)} / {fmtCost(budget.budget_limit)} ({budget.total_calls} calls)
-                </span>
-              </div>
-              <div style={{ width: "100%", height: 8, background: "#333", borderRadius: 4, overflow: "hidden" }}>
-                <div style={{
-                  width: `${Math.min(100, (budget.total_cost / budget.budget_limit) * 100)}%`,
-                  height: "100%", background: budget.budget_remaining > 0 ? "var(--accent)" : "var(--red)",
-                  transition: "width 0.3s",
-                }} />
-              </div>
-            </div>
-          )}
-
-          {/* Trends */}
-          {trends.length > 0 && (
-            <div style={{ marginBottom: 28, padding: 16, background: "var(--surface)", borderRadius: 8, border: "1px solid #333" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 12 }}>
-                <h3 style={{ margin: 0, fontSize: 15 }}>Trends</h3>
-                <button onClick={() => setTrendBucket(trendBucket === "hour" ? "day" : "hour")}
-                  style={{ background: "#333", color: "var(--text)", border: "none", borderRadius: 4, padding: "4px 10px", cursor: "pointer", fontSize: 12 }}>
-                  {trendBucket === "hour" ? "Per Hour" : "Per Day"}
-                </button>
-              </div>
-              <ResponsiveContainer width="100%" height={200}>
+          {/* Trend chart + Budget */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 240px", gap: 12, marginBottom: 20 }}>
+            <div style={{ padding: 16, background: "var(--surface)", borderRadius: 8, border: "1px solid #333" }}>
+              <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>Trend ({trendBucket})</h3>
+              <ResponsiveContainer width="100%" height={180}>
                 <BarChart data={trends}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#333" />
-                  <XAxis dataKey="time" stroke="#888" fontSize={11} tickFormatter={(v: string) => trendBucket === "hour" ? v.slice(11, 16) : v.slice(5)} />
-                  <YAxis stroke="#888" fontSize={11} />
+                  <XAxis dataKey="time" tick={{ fontSize: 11 }} />
+                  <YAxis tick={{ fontSize: 11 }} />
                   <Tooltip contentStyle={{ background: "#1a1a2e", border: "1px solid #444", borderRadius: 6 }} />
-                  <Bar dataKey="calls" fill="var(--accent)" radius={[3, 3, 0, 0]} />
+                  <Bar dataKey="calls" fill="#3b82f6" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          )}
+            {budget && (
+              <div style={{ padding: 16, background: "var(--surface)", borderRadius: 8, border: "1px solid #333" }}>
+                <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>Daily Budget</h3>
+                <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 4 }}>Today</div>
+                <div style={{ fontSize: 24, fontWeight: 700, fontFamily: "monospace" }}>{fmtCost(budget.total_cost)}</div>
+                <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>of ${budget.budget_limit.toFixed(2)}</div>
+                <div style={{ height: 8, borderRadius: 4, background: "#333", overflow: "hidden" }}>
+                  <div style={{ height: "100%", width: `${Math.min(100, (budget.total_cost / budget.budget_limit) * 100)}%`, background: budget.total_cost / budget.budget_limit > 0.8 ? "#ef4444" : "#10b981", borderRadius: 4 }} />
+                </div>
+                <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 6 }}>{budget.total_calls} calls today</div>
+              </div>
+            )}
+          </div>
 
-          {/* Agent / Model breakdown */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 28 }}>
+          {/* Pie charts */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 20 }}>
             {data.by_agent.length > 0 && (
               <div style={{ padding: 16, background: "var(--surface)", borderRadius: 8, border: "1px solid #333" }}>
                 <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>By Agent</h3>
@@ -168,10 +199,41 @@ export default function StatsPage() {
             )}
           </div>
 
+          {/* Recent Calls */}
+          {data.recent.length > 0 && (
+            <div style={{ padding: 16, background: "var(--surface)", borderRadius: 8, border: "1px solid #333", marginBottom: 20 }}>
+              <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>Recent Calls ({data.total} total)</h3>
+              <table style={{ width: "100%", fontSize: 13, borderCollapse: "collapse" }}>
+                <thead>
+                  <tr style={{ borderBottom: "1px solid #444", textAlign: "left" }}>
+                    <th style={{ padding: "8px 12px" }}>Time</th>
+                    <th style={{ padding: "8px 12px" }}>Model</th>
+                    <th style={{ padding: "8px 12px" }}>Tokens</th>
+                    <th style={{ padding: "8px 12px" }}>Cost</th>
+                    <th style={{ padding: "8px 12px" }}>Duration</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.recent.map((r) => (
+                    <tr key={r.record_id} style={{ borderBottom: "1px solid #222" }}>
+                      <td style={{ padding: "8px 12px", color: "var(--muted)", fontSize: 12, whiteSpace: "nowrap" }}>
+                        {r.timestamp?.slice(11, 19) || "-"}
+                      </td>
+                      <td style={{ padding: "8px 12px", fontFamily: "monospace", fontSize: 12 }}>{r.model}</td>
+                      <td style={{ padding: "8px 12px" }}>{(r.tokens_in + r.tokens_out).toLocaleString()}</td>
+                      <td style={{ padding: "8px 12px" }}>{fmtCost(r.cost_usd)}</td>
+                      <td style={{ padding: "8px 12px", color: "var(--muted)", fontSize: 12 }}>{fmtMs(r.duration_ms)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
           {/* Sessions table */}
           {sessions.length > 0 && (
             <div style={{ padding: 16, background: "var(--surface)", borderRadius: 8, border: "1px solid #333" }}>
-              <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>Sessions ({sessions.length})</h3>
+              <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>Sessions</h3>
               <table style={{ width: "100%", fontSize: 13, borderCollapse: "collapse" }}>
                 <thead>
                   <tr style={{ borderBottom: "1px solid #444", textAlign: "left" }}>
@@ -194,6 +256,8 @@ export default function StatsPage() {
                   ))}
                 </tbody>
               </table>
+              <PaginationBar page={sessionPage} limit={sessionLimit} total={sessionTotal}
+                setPage={setSessionPage} setLimit={setSessionLimit} />
             </div>
           )}
         </>
@@ -220,6 +284,14 @@ function FilterSelect({ label, options, value, onChange }: { label: string; opti
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} style={{ ...inputStyle, maxWidth: 200 }}>
       <option value="">All {label}s</option>
+      {options.map((o) => <option key={o} value={o}>{o}</option>)}
+    </select>
+  );
+}
+
+function Select({ label, options, value, onChange }: { label: string; options: string[]; value: string; onChange: (v: string) => void }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} style={{ ...inputStyle, maxWidth: 120 }}>
       {options.map((o) => <option key={o} value={o}>{o}</option>)}
     </select>
   );
