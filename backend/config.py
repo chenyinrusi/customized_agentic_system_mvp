@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     governance_rate_limit: int = 10
     governance_require_approval: bool = False
     tool_max_rounds: int = 5
+    tool_write_mode: str = "block"   # "off" | "block" | "approval" | "on"
 
     class Config:
         env_file = ".env"

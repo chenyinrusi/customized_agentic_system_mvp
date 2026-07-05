@@ -1,7 +1,8 @@
-"""Tools package — MVP Phase 2: read-only tools with governance gate."""
+"""Tools package — read-only + writable tools with governance gate."""
 from .base import BaseTool, ToolResult, ToolRegistry
 from .file_tools import ReadFileTool, ListDirTool, SearchContentTool
 from .git_tools import GitStatusTool, GitDiffTool, GitLogTool, GitBranchTool
+from .write_tools import WriteFileTool, EditFileTool
 
 __all__ = [
     "BaseTool",
@@ -14,4 +15,6 @@ __all__ = [
     "GitDiffTool",
     "GitLogTool",
     "GitBranchTool",
+    "WriteFileTool",
+    "EditFileTool",
 ]

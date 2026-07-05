@@ -1,14 +1,14 @@
 "use client";
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Send, Bot, User, FileText, FolderOpen, Search, GitBranch, AlertTriangle, CheckCircle, XCircle } from "lucide-react";
+import { Send, Bot, User, FileText, FolderOpen, Search, GitBranch, AlertTriangle, CheckCircle, XCircle, Settings, PenLine, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { streamChat, fetchProviders, AuthError, setApiKey, getApiKey } from "@/lib/api";
+import { streamChat, fetchProviders, AuthError, setApiKey, getApiKey, approveTool } from "@/lib/api";
 import {
   loadHistory, saveSessions, saveSession, setActiveSession as persistActiveSession,
-  createSession, deriveTitle,
+  createSession, deriveTitle, loadSettings, saveSettings,
 } from "@/lib/storage";
-import type { ChatMessage, ToolCallEvent, ChatSession } from "@/lib/types";
+import type { ChatMessage, ToolCallEvent, ChatSession, ChatSettings } from "@/lib/types";
 import Sidebar from "@/components/Sidebar";
 
 const TOOL_ICONS: Record<string, any> = {
@@ -40,6 +40,13 @@ export default function ChatPage() {
   const [showAuth, setShowAuth] = useState(false);
   const [authError, setAuthError] = useState("");
 
+  // ── Settings state ──
+  const [settings, setSettings] = useState<ChatSettings>(loadSettings());
+  const [showSettings, setShowSettings] = useState(false);
+
+  // ── Approval state ──
+  const [pendingApprovals, setPendingApprovals] = useState<ToolCallEvent[]>([]);
+
   const chatEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -56,6 +63,8 @@ export default function ChatPage() {
   sessionsRef.current = sessions;
   const activeSessionIdRef = useRef(activeSessionId);
   activeSessionIdRef.current = activeSessionId;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
 
   // ── Fetch providers ──
   const tryFetchProviders = () => {
@@ -216,7 +225,7 @@ export default function ChatPage() {
         history.push({ role: messages[i].role, content: messages[i].content });
       }
 
-      const gen = streamChat(text, provider, model, "You are a helpful AI assistant. Respond in the same language as the user.", history);
+      const gen = streamChat(text, provider, model, settings.systemPrompt, history, settings.temperature, settings.maxTokens);
       for await (const chunk of gen) {
         if (chunk.type === "text") {
           setMessages((prev) => {
@@ -236,8 +245,12 @@ export default function ChatPage() {
             };
             return updated;
           });
-        } else if (chunk.type === "tool_call" || chunk.type === "tool_result" || chunk.type === "tool_blocked") {
-          setToolEvents((prev) => [...prev, { type: chunk.type, name: chunk.content, ...(chunk.data || {}) }]);
+        } else if (chunk.type === "tool_call" || chunk.type === "tool_result" || chunk.type === "tool_blocked" || chunk.type === "tool_requires_approval") {
+          const evt: ToolCallEvent = { type: chunk.type as any, name: chunk.content, ...(chunk.data || {}) };
+          setToolEvents((prev) => [...prev, evt]);
+          if (chunk.type === "tool_requires_approval") {
+            setPendingApprovals((prev) => [...prev, evt]);
+          }
         }
       }
     } catch (e: any) {
@@ -260,6 +273,55 @@ export default function ChatPage() {
 
     // Persist after streaming completes
     setTimeout(() => persistCurrentSession(), 0);
+  };
+
+  // ── Approve a pending tool ──
+  const handleApproveTool = async (toolCallId: string) => {
+    try {
+      const result = await approveTool(toolCallId, true);
+      setPendingApprovals((prev) => prev.filter((p) => p.id !== toolCallId));
+      // If approved and successful, refresh messages to show the tool action
+      if (result.success) {
+        // Add a system-style message showing the tool was approved and executed
+        const toolMsg: ChatMessage = {
+          role: "assistant",
+          content: `\`\n✅ ${result.tool} approved and executed.\n\`\n`,
+        };
+        setMessages((prev) => [...prev, toolMsg]);
+      }
+      setToolEvents((prev) => [
+        ...prev,
+        {
+          type: "tool_result",
+          name: result.tool,
+          success: result.success,
+          data: result.data,
+          error: result.error,
+          id: toolCallId,
+        },
+      ]);
+    } catch (e: any) {
+      console.error("Approval failed:", e);
+    }
+  };
+
+  // ── Reject a pending tool ──
+  const handleRejectTool = async (toolCallId: string) => {
+    try {
+      await approveTool(toolCallId, false);
+      setPendingApprovals((prev) => prev.filter((p) => p.id !== toolCallId));
+      setToolEvents((prev) => [
+        ...prev,
+        {
+          type: "tool_blocked",
+          name: "",
+          reason: "User rejected the tool call",
+          id: toolCallId,
+        },
+      ]);
+    } catch (e: any) {
+      console.error("Rejection failed:", e);
+    }
   };
 
   const handleAuthSubmit = async () => {
@@ -324,6 +386,23 @@ export default function ChatPage() {
               <option key={id} value={id}>{label}</option>
             ))}
           </select>
+          {/* Settings button */}
+          <button
+            onClick={() => setShowSettings(true)}
+            title="Chat settings"
+            style={{
+              background: "none",
+              border: "1px solid #444",
+              borderRadius: 6,
+              color: "var(--muted)",
+              cursor: "pointer",
+              padding: "6px 8px",
+              display: "flex",
+              alignItems: "center",
+            }}
+          >
+            <Settings size={16} />
+          </button>
         </div>
 
         {/* API Key prompt */}
@@ -428,6 +507,48 @@ export default function ChatPage() {
                         </div>
                       );
                     }
+                    if (evt.type === "tool_requires_approval") {
+                      return (
+                        <div key={j} style={{
+                          padding: "10px 14px", borderRadius: 6, marginBottom: 4,
+                          background: "rgba(79,195,247,0.06)", border: "1px solid rgba(79,195,247,0.2)",
+                          fontSize: 13,
+                        }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                            <PenLine size={14} color="var(--accent)" />
+                            <span style={{ fontWeight: 600, color: "var(--accent)" }}>{evt.name}</span>
+                            <span style={{ color: "var(--muted)", fontSize: 12 }}>
+                              {JSON.stringify(evt.params || {})}
+                            </span>
+                          </div>
+                          <div style={{ color: "var(--muted)", fontSize: 12, marginBottom: 8 }}>
+                            This tool requires approval — {evt.risk_level} risk level.
+                          </div>
+                          <div style={{ display: "flex", gap: 8 }}>
+                            <button
+                              onClick={() => handleApproveTool(evt.id!)}
+                              style={{
+                                padding: "4px 14px", borderRadius: 4, border: "none",
+                                background: "var(--accent)", color: "#000", fontWeight: 600,
+                                fontSize: 12, cursor: "pointer",
+                              }}
+                            >
+                              Approve
+                            </button>
+                            <button
+                              onClick={() => handleRejectTool(evt.id!)}
+                              style={{
+                                padding: "4px 14px", borderRadius: 4, border: "1px solid #555",
+                                background: "transparent", color: "var(--muted)", fontWeight: 500,
+                                fontSize: 12, cursor: "pointer",
+                              }}
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    }
                     return null;
                   })}
                 </div>
@@ -516,6 +637,123 @@ export default function ChatPage() {
           </button>
         </div>
       </div>
+
+      {/* ── Settings Modal ── */}
+      {showSettings && (
+        <div
+          style={{
+            position: "fixed", inset: 0, zIndex: 100,
+            background: "rgba(0,0,0,0.6)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+          }}
+          onClick={() => setShowSettings(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: "var(--surface)",
+              border: "1px solid #444",
+              borderRadius: 12,
+              padding: 24,
+              width: 400,
+              maxWidth: "90vw",
+              maxHeight: "80vh",
+              overflow: "auto",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>Chat Settings</h2>
+              <button
+                onClick={() => setShowSettings(false)}
+                style={{ background: "none", border: "none", color: "var(--muted)", cursor: "pointer" }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Temperature */}
+            <div style={{ marginBottom: 20 }}>
+              <label style={{ fontSize: 13, fontWeight: 600, color: "var(--text)", display: "block", marginBottom: 6 }}>
+                Temperature: {settings.temperature.toFixed(1)}
+              </label>
+              <input
+                type="range"
+                min="0"
+                max="2"
+                step="0.1"
+                value={settings.temperature}
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value);
+                  const updated = { ...settings, temperature: v };
+                  setSettings(updated);
+                  saveSettings(updated);
+                }}
+                style={{ width: "100%", cursor: "pointer" }}
+              />
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--muted)" }}>
+                <span>0 (precise)</span>
+                <span>2 (creative)</span>
+              </div>
+            </div>
+
+            {/* Max Tokens */}
+            <div style={{ marginBottom: 20 }}>
+              <label style={{ fontSize: 13, fontWeight: 600, color: "var(--text)", display: "block", marginBottom: 6 }}>
+                Max Tokens: {settings.maxTokens}
+              </label>
+              <input
+                type="range"
+                min="512"
+                max="16384"
+                step="512"
+                value={settings.maxTokens}
+                onChange={(e) => {
+                  const v = parseInt(e.target.value);
+                  const updated = { ...settings, maxTokens: v };
+                  setSettings(updated);
+                  saveSettings(updated);
+                }}
+                style={{ width: "100%", cursor: "pointer" }}
+              />
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--muted)" }}>
+                <span>512</span>
+                <span>16384</span>
+              </div>
+            </div>
+
+            {/* System Prompt */}
+            <div style={{ marginBottom: 20 }}>
+              <label style={{ fontSize: 13, fontWeight: 600, color: "var(--text)", display: "block", marginBottom: 6 }}>
+                System Prompt
+              </label>
+              <textarea
+                value={settings.systemPrompt}
+                onChange={(e) => {
+                  const updated = { ...settings, systemPrompt: e.target.value };
+                  setSettings(updated);
+                  saveSettings(updated);
+                }}
+                rows={4}
+                style={{
+                  width: "100%",
+                  background: "var(--bg)",
+                  color: "var(--text)",
+                  border: "1px solid #444",
+                  borderRadius: 6,
+                  padding: "8px 10px",
+                  fontSize: 13,
+                  resize: "vertical",
+                  outline: "none",
+                }}
+              />
+            </div>
+
+            <div style={{ fontSize: 12, color: "var(--muted)" }}>
+              Settings are saved automatically to localStorage.
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

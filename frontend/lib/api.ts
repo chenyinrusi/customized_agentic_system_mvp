@@ -34,7 +34,7 @@ export class AuthError extends Error {
 
 import type {
   StatsSummary, SessionsResponse, FilterOptions,
-  TrendsResponse, BudgetInfo,
+  TrendsResponse, BudgetInfo, ToolCallEvent,
 } from "./types";
 
 function headers(): Record<string, string> {
@@ -64,11 +64,13 @@ export async function* streamChat(
   model = "",
   systemPrompt = "You are a helpful AI assistant. Respond in the same language as the user.",
   history: Array<{ role: string; content: string }> = [],
-): AsyncGenerator<{ type: "text" | "done" | "error" | "tool_call" | "tool_result" | "tool_blocked"; content: string; data?: any }> {
+  temperature = 0.7,
+  maxTokens = 4096,
+): AsyncGenerator<{ type: "text" | "done" | "error" | "tool_call" | "tool_result" | "tool_blocked" | "tool_requires_approval"; content: string; data?: any }> {
   const res = await fetch(`${API_BASE}/chat/stream`, {
     method: "POST",
     headers: headers(),
-    body: JSON.stringify({ message, provider, model, system_prompt: systemPrompt, history }),
+    body: JSON.stringify({ message, provider, model, system_prompt: systemPrompt, history, temperature, max_tokens: maxTokens }),
   });
 
   await checkAuth(res);
@@ -92,7 +94,7 @@ export async function* streamChat(
         const data = JSON.parse(json.data);
         if (json.event === "text" || json.event === "done" || json.event === "error") {
           yield { type: json.event, content: data.content || data.error || "" };
-        } else if (json.event === "tool_call" || json.event === "tool_result" || json.event === "tool_blocked") {
+        } else if (json.event === "tool_call" || json.event === "tool_result" || json.event === "tool_blocked" || json.event === "tool_requires_approval") {
           yield { type: json.event, content: data.name || "", data };
         }
       } catch { /* skip partial */ }
@@ -138,6 +140,27 @@ export async function getTrends(
 
 export async function getBudgetInfo(): Promise<BudgetInfo> {
   const res = await fetch(`${API_BASE}/stats/budget`, { headers: headers() });
+  await checkAuth(res);
+  return res.json();
+}
+
+// ── Tool Approval (v0.3.0) ──
+
+export async function approveTool(
+  toolCallId: string,
+  approved: boolean = true,
+): Promise<{ status: string; tool: string; success?: boolean; data?: any; error?: string }> {
+  const res = await fetch(`${API_BASE}/chat/approve-tool`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({ tool_call_id: toolCallId, approved }),
+  });
+  await checkAuth(res);
+  return res.json();
+}
+
+export async function getPendingApprovals(): Promise<{ pending: any[]; count: number }> {
+  const res = await fetch(`${API_BASE}/chat/pending-approvals`, { headers: headers() });
   await checkAuth(res);
   return res.json();
 }

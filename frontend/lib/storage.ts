@@ -1,5 +1,5 @@
 // ── Chat History Persistence (v0.3.0) ──
-import type { ChatSession, ChatHistoryStore } from "./types";
+import type { ChatSession, ChatHistoryStore, ChatSettings } from "./types";
 
 const STORAGE_KEY = "agentic_chat_history";
 const ACTIVE_KEY = "agentic_active_session";
@@ -107,4 +107,38 @@ export function deriveTitle(message: string): string {
   const cleaned = message.replace(/\n/g, " ").trim();
   if (cleaned.length <= 40) return cleaned;
   return cleaned.slice(0, 37) + "...";
+}
+
+
+// ── Settings Persistence (v0.3.0) ──
+
+const SETTINGS_KEY = "agentic_chat_settings";
+
+const DEFAULT_SETTINGS: ChatSettings = {
+  temperature: 0.7,
+  maxTokens: 4096,
+  systemPrompt: "You are a helpful AI assistant. Respond in the same language as the user.",
+};
+
+export function loadSettings(): ChatSettings {
+  if (typeof window === "undefined") return DEFAULT_SETTINGS;
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return { ...DEFAULT_SETTINGS, ...parsed };
+    }
+  } catch {
+    // ignore
+  }
+  return DEFAULT_SETTINGS;
+}
+
+export function saveSettings(settings: ChatSettings): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch (e) {
+    console.warn("Failed to save settings:", e);
+  }
 }

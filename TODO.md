@@ -5,8 +5,8 @@
 ## 下一阶段
 
 - [x] **对话历史持久化** — localStorage 保存对话，刷新不丢失，可查看/删除历史会话
-- [ ] **可写工具** — `write_file` / `edit_file`，配合 governance 审批流
-- [ ] **前端设置页** — 温度 / max_tokens 参数可调
+- [x] **可写工具** — `write_file` / `edit_file`，配合 governance 审批流
+- [x] **前端设置页** — 温度 / max_tokens 参数可调
 
 ## 未来规划
 

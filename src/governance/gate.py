@@ -64,11 +64,23 @@ class GovernanceGate:
         params: dict[str, Any],
         risk_level: str = "safe",
         caller_role: str = "user",
+        write_mode: str = "block",
     ) -> GateResult:
-        """Run all governance checks. Order matters — cheapest checks first."""
+        """Run all governance checks. Order matters — cheapest checks first.
+
+        Args:
+            tool_name: Name of the tool being called
+            params: Tool parameters
+            risk_level: Tool risk level ("safe" | "moderate" | "dangerous")
+            caller_role: Role of the caller ("user" | "developer" | "admin")
+            write_mode: How to handle writable tools ("block" | "approval" | "on")
+        """
 
         # 1. RBAC: does this role have permission for this risk level?
-        allowed_levels = _ROLE_PERMISSIONS.get(caller_role, ["safe"])
+        allowed_levels = list(_ROLE_PERMISSIONS.get(caller_role, ["safe"]))
+        # In "approval" mode, dynamically add "moderate" to user's permissions
+        if write_mode == "approval" and "moderate" not in allowed_levels and risk_level == "moderate":
+            allowed_levels.append("moderate")
         if risk_level not in allowed_levels:
             return GateResult(
                 allowed=False,

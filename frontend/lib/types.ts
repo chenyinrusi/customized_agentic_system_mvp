@@ -7,8 +7,10 @@ export interface ChatMessage {
 
 // ── Tool Call Events (MVP Phase 2) ──
 
+export type ToolEventType = "tool_call" | "tool_result" | "tool_blocked" | "tool_requires_approval";
+
 export interface ToolCallEvent {
-  type: "tool_call" | "tool_result" | "tool_blocked";
+  type: ToolEventType;
   name: string;
   params?: Record<string, any>;
   data?: any;
@@ -16,6 +18,16 @@ export interface ToolCallEvent {
   reason?: string;
   success?: boolean;
   id?: string;
+  risk_level?: string;
+  policy?: string;
+}
+
+// ── Chat Settings (v0.3.0) ──
+
+export interface ChatSettings {
+  temperature: number;
+  maxTokens: number;
+  systemPrompt: string;
 }
 
 // ── Chat History Persistence (v0.3.0) ──

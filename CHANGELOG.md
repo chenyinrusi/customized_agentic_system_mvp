@@ -1,5 +1,38 @@
 # Changelog
 
+## v0.4.0 (2026-07-05) — Writable Tools + Settings Page
+
+### Writable Tools
+- New `write_file` tool — write/overwrite files within workspace (moderate risk)
+- New `edit_file` tool — string-replace edits with create_if_missing option (moderate risk)
+- Both tools protected by governance RBAC: blocked for `user` role by default
+- Config `tool_write_mode` controls behavior: `off` | `block` (default) | `approval` | `on`
+- Approval flow: in `approval` mode, frontend shows Approve/Deny buttons for pending write tool calls
+- `POST /chat/approve-tool` endpoint to approve or deny pending tool calls
+- `GET /chat/pending-approvals` endpoint to list pending approvals
+- Pending approvals stored in-memory with audit logging
+
+### Settings Page
+- Temperature slider (0–2, step 0.1) — persisted to localStorage
+- Max Tokens slider (512–16384, step 512)
+- System Prompt editor (free text, persisted)
+- Settings button (gear icon) next to model selector
+- Temperature/max_tokens/system_prompt passed to backend ChatRequest
+
+### New Files
+- `src/tools/write_tools.py` — WriteFileTool, EditFileTool implementations
+
+### Modified Files
+- `src/tools/__init__.py` — added WriteFileTool, EditFileTool exports
+- `src/governance/gate.py` — added `write_mode` parameter to `check()` for dynamic RBAC
+- `backend/config.py` — added `tool_write_mode` setting
+- `backend/api/chat.py` — conditional write tool registration, approval flow, approve/deny endpoints
+- `.env.example` — documented `TOOL_WRITE_MODE`
+- `frontend/lib/types.ts` — added `ChatSettings`, `ToolEventType`
+- `frontend/lib/api.ts` — added `approveTool`, `getPendingApprovals`, temperature/max_tokens params
+- `frontend/lib/storage.ts` — added `loadSettings`, `saveSettings`
+- `frontend/app/page.tsx` — settings modal, tool approval cards, settings integration
+
 ## v0.3.0 (2026-07-05) — Chat History Persistence
 
 ### Chat History

@@ -1,8 +1,9 @@
-"""Chat API — SSE stream with multi-LLM support + tool calling (MVP Phase 2)."""
+"""Chat API — SSE stream with multi-LLM support + tool calling + governance (MVP Phase 2)."""
 from __future__ import annotations
 
 import json
 import time
+import uuid
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
@@ -10,7 +11,11 @@ from loguru import logger
 
 from backend.config import settings
 from src.core.message import Message, Role
-from src.tools import ToolRegistry, ReadFileTool, ListDirTool, SearchContentTool, GitStatusTool, GitDiffTool, GitLogTool, GitBranchTool
+from src.tools import (
+    ToolRegistry, ReadFileTool, ListDirTool, SearchContentTool,
+    GitStatusTool, GitDiffTool, GitLogTool, GitBranchTool,
+    WriteFileTool, EditFileTool,
+)
 from src.governance import GovernanceGate, AuditLogger, ToolAuditEvent
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -26,17 +31,25 @@ class ChatRequest(BaseModel):
     history: list[dict] = []
 
 
+class ToolApprovalRequest(BaseModel):
+    tool_call_id: str
+    approved: bool = True
+
+
 # ── Tool registry singleton ──
 
 _tool_registry: ToolRegistry | None = None
 _gate: GovernanceGate | None = None
 _audit: AuditLogger | None = None
+# Pending tool approvals: {tool_call_id: {tool_name, params, thread_id, ...}}
+_pending_approvals: dict[str, dict] = {}
 
 
 def _get_tool_registry() -> ToolRegistry:
     global _tool_registry
     if _tool_registry is None:
         r = ToolRegistry()
+        # ── Read-only tools (always registered) ──
         r.register(ReadFileTool(workspace="."))
         r.register(ListDirTool(workspace="."))
         r.register(SearchContentTool(workspace="."))
@@ -44,6 +57,16 @@ def _get_tool_registry() -> ToolRegistry:
         r.register(GitDiffTool(workspace="."))
         r.register(GitLogTool(workspace="."))
         r.register(GitBranchTool(workspace="."))
+
+        # ── Writable tools (conditional) ──
+        write_mode = settings.tool_write_mode or "block"
+        if write_mode != "off":
+            r.register(WriteFileTool(workspace="."))
+            r.register(EditFileTool(workspace="."))
+            logger.info(f"Write tools registered (mode={write_mode})")
+        else:
+            logger.info("Write tools disabled (mode=off)")
+
         _tool_registry = r
     return _tool_registry
 
@@ -80,6 +103,15 @@ def _build_messages(req: ChatRequest) -> list[Message]:
         ))
     flat.append(Message.user(req.message))
     return flat
+
+
+def _should_skip_governance(tool_name: str) -> bool:
+    """Check if governance should be skipped for this tool in 'on' mode."""
+    if settings.tool_write_mode == "on":
+        # In 'on' mode, write tools bypass RBAC
+        if tool_name in ("write_file", "edit_file"):
+            return True
+    return False
 
 
 @router.get("/providers")
@@ -122,6 +154,7 @@ async def chat_stream(req: ChatRequest):
     registry = _get_tool_registry()
     gate = _get_governance_gate()
     audit = _get_audit_logger()
+    thread_id = str(uuid.uuid4())[:8]
 
     async def event_generator():
         # ── Build messages ──
@@ -165,12 +198,18 @@ async def chat_stream(req: ChatRequest):
 
                         # ── Governance check ──
                         t0 = time.monotonic()
-                        result = gate.check(
-                            tool_name=tool_name,
-                            params=params,
-                            risk_level=tool.risk_level,
-                            caller_role="user",
-                        )
+
+                        # In 'on' mode, skip governance for write tools
+                        if _should_skip_governance(tool_name):
+                            result = type("GateResult", (), {"allowed": True, "requires_approval": False, "reason": ""})()
+                        else:
+                            result = gate.check(
+                                tool_name=tool_name,
+                                params=params,
+                                risk_level=tool.risk_level,
+                                caller_role="user",
+                                write_mode=settings.tool_write_mode,
+                            )
                         duration = (time.monotonic() - t0) * 1000
 
                         if not result.allowed:
@@ -188,6 +227,55 @@ async def chat_stream(req: ChatRequest):
                                 "params": params,
                                 "reason": result.reason,
                             })
+                            continue
+
+                        # ── Approval required? ──
+                        if result.requires_approval:
+                            tool_call_id = tc.get("id", "") or f"pending_{uuid.uuid4().hex[:8]}"
+                            _pending_approvals[tool_call_id] = {
+                                "tool_name": tool_name,
+                                "params": params,
+                                "thread_id": thread_id,
+                                "timestamp": time.time(),
+                            }
+                            audit.log(ToolAuditEvent(
+                                tool_name=tool_name,
+                                params=params,
+                                decision="pending_approval",
+                                reason="Requires user approval",
+                                duration_ms=duration,
+                                caller_role="user",
+                            ))
+                            yield _make_tool_event("tool_requires_approval", {
+                                "id": tool_call_id,
+                                "name": tool_name,
+                                "params": params,
+                                "risk_level": tool.risk_level,
+                                "policy": f"Write tools require approval (current mode: {settings.tool_write_mode})",
+                            })
+                            # Add assistant tool_call message so LLM knows the call was made
+                            asst_tc = {
+                                "id": tool_call_id,
+                                "type": "function",
+                                "function": {
+                                    "name": tool_name,
+                                    "arguments": json.dumps(params, ensure_ascii=False),
+                                },
+                            }
+                            messages.append(Message(
+                                role=Role.ASSISTANT,
+                                content="",
+                                tool_calls=[asst_tc],
+                            ))
+                            # Add a placeholder tool result so the LLM can continue
+                            messages.append(Message(
+                                role=Role.TOOL,
+                                content=json.dumps({
+                                    "status": "pending_approval",
+                                    "message": f"Tool {tool_name} is pending user approval. Awaiting decision.",
+                                }, ensure_ascii=False),
+                                tool_call_id=tool_call_id,
+                            ))
                             continue
 
                         # ── Execute tool ──
@@ -291,10 +379,76 @@ async def chat_stream(req: ChatRequest):
     return EventSourceResponse(event_generator())
 
 
+# ── Tool approval endpoints ──
+
+
+@router.post("/approve-tool")
+async def approve_tool(req: ToolApprovalRequest):
+    """Approve or deny a pending tool call."""
+    pending = _pending_approvals.pop(req.tool_call_id, None)
+    if not pending:
+        raise HTTPException(404, f"No pending tool call: {req.tool_call_id}")
+
+    tool_name = pending["tool_name"]
+    params = pending["params"]
+
+    if not req.approved:
+        audit = _get_audit_logger()
+        audit.log(ToolAuditEvent(
+            tool_name=tool_name,
+            params=params,
+            decision="denied",
+            reason="User rejected approval request",
+            duration_ms=0,
+            caller_role="user",
+        ))
+        return {"status": "denied", "tool": tool_name, "message": "Tool call was rejected"}
+
+    # Execute the approved tool
+    registry = _get_tool_registry()
+    t0 = time.monotonic()
+    result = await registry.execute(tool_name, params)
+    duration = (time.monotonic() - t0) * 1000
+
+    audit = _get_audit_logger()
+    audit.log(ToolAuditEvent(
+        tool_name=tool_name,
+        params=params,
+        decision="approved",
+        reason="User approved",
+        duration_ms=duration,
+        caller_role="user",
+    ))
+
+    return {
+        "status": "approved",
+        "tool": tool_name,
+        "success": result.success,
+        "data": result.data,
+        "error": result.error,
+    }
+
+
+@router.get("/pending-approvals")
+async def list_pending_approvals():
+    """List all pending tool approvals."""
+    return {
+        "pending": [
+            {
+                "tool_call_id": k,
+                "tool_name": v["tool_name"],
+                "params": v["params"],
+                "created_at": v["timestamp"],
+            }
+            for k, v in _pending_approvals.items()
+        ],
+        "count": len(_pending_approvals),
+    }
+
+
 def _safe_log_error(msg: str, exc: Exception) -> None:
     """Log error without leaking API keys from exception messages."""
     safe = str(exc)
-    # Strip potential API key patterns (sk-..., AIza..., etc.)
     import re as _re
     safe = _re.sub(r'(sk-[A-Za-z0-9_-]{10,})', 'sk-***REDACTED***', safe)
     safe = _re.sub(r'(AIza[A-Za-z0-9_-]{20,})', 'AIza***REDACTED***', safe)
