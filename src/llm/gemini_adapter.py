@@ -18,10 +18,10 @@ class GeminiAdapter(BaseLLM):
 
     async def chat(self, messages, tools=None, temperature=0.7, max_tokens=4096) -> LLMResponse:
         t0 = time.monotonic()
-        formatted = [m.to_dict() for m in messages]
+        formatted = self._format_messages(messages)
         kwargs = dict(model=self.model, messages=formatted, temperature=temperature, max_tokens=max_tokens)
         if tools and self.supports_tools():
-            kwargs["tools"] = [t if isinstance(t, dict) else self._format_tool(t) for t in tools]
+            kwargs["tools"] = self._format_tools(tools)
 
         try:
             resp = await self._client.chat.completions.create(**kwargs)
@@ -29,22 +29,7 @@ class GeminiAdapter(BaseLLM):
             raise type(e)(f"[{e.status_code}] {e.message}", response=e.response, body=e.body) from e
 
         choice = resp.choices[0]
-
-        # Parse tool_calls from response
-        tool_calls = None
-        if getattr(choice.message, "tool_calls", None):
-            tool_calls = []
-            for tc in choice.message.tool_calls:
-                import json as _json
-                try:
-                    args = _json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else tc.function.arguments
-                except (_json.JSONDecodeError, TypeError):
-                    args = {"_raw": tc.function.arguments}
-                tool_calls.append({
-                    "id": tc.id,
-                    "type": "function",
-                    "function": {"name": tc.function.name, "arguments": args},
-                })
+        tool_calls = self._parse_tool_calls(choice)
 
         result = LLMResponse(
             content=choice.message.content or "",
@@ -56,7 +41,7 @@ class GeminiAdapter(BaseLLM):
         return result
 
     async def stream_chat(self, messages, tools=None, temperature=0.7, max_tokens=4096) -> AsyncIterator[str]:
-        formatted = [m.to_dict() for m in messages]
+        formatted = self._format_messages(messages)
         kwargs = dict(model=self.model, messages=formatted, temperature=temperature, max_tokens=max_tokens, stream=True)
         t0 = time.monotonic()
         try:
@@ -74,13 +59,3 @@ class GeminiAdapter(BaseLLM):
 
     def supports_tools(self) -> bool:
         return True
-
-    def _format_tool(self, tool: ToolDefinition) -> dict:
-        return {
-            "type": "function",
-            "function": {
-                "name": tool.name,
-                "description": tool.description,
-                "parameters": tool.parameters,
-            },
-        }

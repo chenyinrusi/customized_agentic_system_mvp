@@ -19,7 +19,7 @@ class DeepSeekAdapter(BaseLLM):
         formatted = self._format_messages(messages)
         kwargs = dict(model=self.model, messages=formatted, temperature=temperature, max_tokens=max_tokens)
         if tools and self.supports_tools():
-            kwargs["tools"] = [t if isinstance(t, dict) else self._format_tool(t) for t in tools]
+            kwargs["tools"] = self._format_tools(tools)
         if self._thinking:
             kwargs["extra_body"] = {"thinking": self._thinking}
 
@@ -30,22 +30,7 @@ class DeepSeekAdapter(BaseLLM):
 
         choice = resp.choices[0]
         reasoning = getattr(choice.message, "reasoning_content", None) if hasattr(choice.message, "reasoning_content") else None
-
-        # Parse tool_calls from response
-        tool_calls = None
-        if getattr(choice.message, "tool_calls", None):
-            tool_calls = []
-            for tc in choice.message.tool_calls:
-                import json as _json
-                try:
-                    args = _json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else tc.function.arguments
-                except (_json.JSONDecodeError, TypeError):
-                    args = {"_raw": tc.function.arguments}
-                tool_calls.append({
-                    "id": tc.id,
-                    "type": "function",
-                    "function": {"name": tc.function.name, "arguments": args},
-                })
+        tool_calls = self._parse_tool_calls(choice)
 
         result = LLMResponse(
             content=choice.message.content or "",
@@ -77,10 +62,5 @@ class DeepSeekAdapter(BaseLLM):
                 usage = {"prompt": chunk.usage.prompt_tokens, "completion": chunk.usage.completion_tokens}
         self._record_usage(LLMResponse(content="", usage=usage), (time.monotonic() - t0) * 1000)
 
-    def supports_tools(self) -> bool: return True
-
-    def _format_messages(self, messages: list[Message]) -> list[dict]:
-        return [m.to_dict() for m in messages]
-
-    def _format_tool(self, tool: ToolDefinition) -> dict:
-        return {"type": "function", "function": {"name": tool.name, "description": tool.description, "parameters": tool.parameters}}
+    def supports_tools(self) -> bool:
+        return True

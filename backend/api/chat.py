@@ -350,8 +350,9 @@ async def chat_stream(req: ChatRequest):
                         })
 
                         # ── Add assistant + tool messages for next LLM round ──
+                        tc_id = tc.get("id", "")
                         asst_tc = {
-                            "id": tc["id"],
+                            "id": tc_id,
                             "type": "function",
                             "function": {
                                 "name": tool_name,
@@ -366,7 +367,7 @@ async def chat_stream(req: ChatRequest):
                         messages.append(Message(
                             role=Role.TOOL,
                             content=json.dumps(tool_result.data, ensure_ascii=False) if tool_result.success else tool_result.error,
-                            tool_call_id=tc["id"],
+                            tool_call_id=tc_id,
                         ))
 
                     # Clear tools after first round — don't re-trigger

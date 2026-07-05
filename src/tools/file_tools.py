@@ -187,7 +187,11 @@ class SearchContentTool(BaseTool):
             for f in resolved.rglob("*"):
                 if f.is_file():
                     # Skip common non-text and binary dirs
-                    if any(p.startswith(".") or p == "node_modules" or p == "__pycache__" for p in f.parts):
+                    if any(
+                        p.startswith(".")
+                        or p in ("node_modules", "__pycache__", ".next", "dist", "build", "target", "vendor", ".git")
+                        for p in f.parts
+                    ):
                         continue
                     if include:
                         from fnmatch import fnmatch
