@@ -127,122 +127,146 @@ async def chat_stream(req: ChatRequest):
         # ── Build messages ──
         messages = _build_messages(req)
 
-        # ── Phase 1: Tool calling loop ──
+        # ── Tool calling loop ──
         tools_defs = registry.get_definitions() if settings.tool_enabled and llm.supports_tools() else None
         max_rounds = settings.tool_max_rounds if settings.tool_enabled else 0
 
         for round_idx in range(max_rounds + 1):
-            try:
-                response = await llm.chat(
-                    messages=messages,
-                    tools=tools_defs,
-                    temperature=req.temperature,
-                    max_tokens=req.max_tokens,
-                )
-            except Exception as e:
-                logger.error(f"LLM chat error (round {round_idx}): {e}")
-                yield {"event": "error", "data": json.dumps({"error": str(e)})}
-                return
-
-            # ── Check for tool calls ──
-            if response.tool_calls:
-                for tc in response.tool_calls:
-                    func = tc.get("function", {})
-                    tool_name = func.get("name", "")
-                    raw_args = func.get("arguments", {})
-                    params = raw_args if isinstance(raw_args, dict) else {"_raw": str(raw_args)}
-                    tool = registry.get(tool_name)
-
-                    if not tool:
-                        logger.warning(f"Unknown tool requested: {tool_name}")
-                        yield _make_tool_event("tool_blocked", {
-                            "name": tool_name,
-                            "reason": f"Unknown tool: {tool_name}",
-                        })
-                        continue
-
-                    # ── Governance check ──
-                    t0 = time.monotonic()
-                    result = gate.check(
-                        tool_name=tool_name,
-                        params=params,
-                        risk_level=tool.risk_level,
-                        caller_role="user",
+            if tools_defs:
+                # ── Tools mode: non-streaming to detect tool_calls ──
+                try:
+                    response = await llm.chat(
+                        messages=messages,
+                        tools=tools_defs,
+                        temperature=req.temperature,
+                        max_tokens=req.max_tokens,
                     )
-                    duration = (time.monotonic() - t0) * 1000
+                except Exception as e:
+                    logger.error(f"LLM chat error (round {round_idx}): {e}")
+                    yield {"event": "error", "data": json.dumps({"error": str(e)})}
+                    return
 
-                    if not result.allowed:
-                        logger.info(f"Governance blocked: {tool_name} → {result.reason}")
+                if response.tool_calls:
+                    # ── Process tool calls ──
+                    for tc in response.tool_calls:
+                        func = tc.get("function", {})
+                        tool_name = func.get("name", "")
+                        raw_args = func.get("arguments", {})
+                        params = raw_args if isinstance(raw_args, dict) else {"_raw": str(raw_args)}
+                        tool = registry.get(tool_name)
+
+                        if not tool:
+                            logger.warning(f"Unknown tool requested: {tool_name}")
+                            yield _make_tool_event("tool_blocked", {
+                                "name": tool_name,
+                                "reason": f"Unknown tool: {tool_name}",
+                            })
+                            continue
+
+                        # ── Governance check ──
+                        t0 = time.monotonic()
+                        result = gate.check(
+                            tool_name=tool_name,
+                            params=params,
+                            risk_level=tool.risk_level,
+                            caller_role="user",
+                        )
+                        duration = (time.monotonic() - t0) * 1000
+
+                        if not result.allowed:
+                            logger.info(f"Governance blocked: {tool_name} → {result.reason}")
+                            audit.log(ToolAuditEvent(
+                                tool_name=tool_name,
+                                params=params,
+                                decision="denied",
+                                reason=result.reason,
+                                duration_ms=duration,
+                                caller_role="user",
+                            ))
+                            yield _make_tool_event("tool_blocked", {
+                                "name": tool_name,
+                                "params": params,
+                                "reason": result.reason,
+                            })
+                            continue
+
+                        # ── Execute tool ──
+                        yield _make_tool_event("tool_call", {
+                            "id": tc.get("id", ""),
+                            "name": tool_name,
+                            "params": params,
+                        })
+
+                        t0 = time.monotonic()
+                        tool_result = await registry.execute(tool_name, params)
+                        duration = (time.monotonic() - t0) * 1000
+
                         audit.log(ToolAuditEvent(
                             tool_name=tool_name,
                             params=params,
-                            decision="denied",
-                            reason=result.reason,
+                            decision="allowed" if tool_result.success else "error",
+                            reason="" if tool_result.success else tool_result.error,
                             duration_ms=duration,
                             caller_role="user",
                         ))
-                        yield _make_tool_event("tool_blocked", {
+
+                        yield _make_tool_event("tool_result", {
+                            "id": tc.get("id", ""),
                             "name": tool_name,
-                            "params": params,
-                            "reason": result.reason,
+                            "success": tool_result.success,
+                            "data": tool_result.data,
+                            "error": tool_result.error,
                         })
-                        continue
 
-                    # ── Execute tool ──
-                    yield _make_tool_event("tool_call", {
-                        "id": tc.get("id", ""),
-                        "name": tool_name,
-                        "params": params,
-                    })
+                        # ── Add assistant + tool messages for next LLM round ──
+                        asst_tc = {
+                            "id": tc["id"],
+                            "type": "function",
+                            "function": {
+                                "name": tool_name,
+                                "arguments": json.dumps(params, ensure_ascii=False),
+                            },
+                        }
+                        messages.append(Message(
+                            role=Role.ASSISTANT,
+                            content="",
+                            tool_calls=[asst_tc],
+                        ))
+                        messages.append(Message(
+                            role=Role.TOOL,
+                            content=json.dumps(tool_result.data, ensure_ascii=False) if tool_result.success else tool_result.error,
+                            tool_call_id=tc["id"],
+                        ))
 
-                    t0 = time.monotonic()
-                    tool_result = await registry.execute(tool_name, params)
-                    duration = (time.monotonic() - t0) * 1000
+                    # Clear tools after first round — don't re-trigger
+                    tools_defs = None
+                    continue
 
-                    audit.log(ToolAuditEvent(
-                        tool_name=tool_name,
-                        params=params,
-                        decision="allowed" if tool_result.success else "error",
-                        reason="" if tool_result.success else tool_result.error,
-                        duration_ms=duration,
-                        caller_role="user",
-                    ))
+                # ── No tool calls in tools mode — stream the text ──
+                if response.content:
+                    full = ""
+                    try:
+                        async for chunk in llm.stream_chat(
+                            messages=messages,
+                            tools=None,
+                            temperature=req.temperature,
+                            max_tokens=req.max_tokens,
+                        ):
+                            if chunk:
+                                full += chunk
+                                yield {"event": "text", "data": json.dumps({"content": chunk})}
+                    except Exception as e:
+                        logger.error(f"Stream error: {e}")
+                        yield {"event": "error", "data": json.dumps({"error": str(e)})}
+                        return
+                    yield {"event": "done", "data": json.dumps({"content": full})}
+                    return
 
-                    yield _make_tool_event("tool_result", {
-                        "id": tc.get("id", ""),
-                        "name": tool_name,
-                        "success": tool_result.success,
-                        "data": tool_result.data,
-                        "error": tool_result.error,
-                    })
+                yield {"event": "error", "data": json.dumps({"error": "Empty response from LLM"})}
+                return
 
-                    # ── Add assistant + tool messages for next LLM round ──
-                    # Assistant message with tool_calls (keep arguments as JSON string)
-                    asst_tc = {
-                        "id": tc["id"],
-                        "type": "function",
-                        "function": {
-                            "name": tool_name,
-                            "arguments": json.dumps(params, ensure_ascii=False),
-                        },
-                    }
-                    messages.append(Message(
-                        role=Role.ASSISTANT,
-                        content="",
-                        tool_calls=[asst_tc],
-                    ))
-                    messages.append(Message(
-                        role=Role.TOOL,
-                        content=json.dumps(tool_result.data, ensure_ascii=False) if tool_result.success else tool_result.error,
-                        tool_call_id=tc["id"],
-                    ))
-
-                # Clear tool defs after first round — don't re-trigger tools in subsequent rounds
-                tools_defs = None
-                continue  # Next LLM round
-
-            # ── No tool calls — stream the text response ──
-            if response.content:
+            else:
+                # ── Non-tools mode: stream directly ──
                 full = ""
                 try:
                     async for chunk in llm.stream_chat(
@@ -260,10 +284,6 @@ async def chat_stream(req: ChatRequest):
                     return
                 yield {"event": "done", "data": json.dumps({"content": full})}
                 return
-
-            # ── Empty response (no tool_calls, no content) — fallback ──
-            yield {"event": "error", "data": json.dumps({"error": "Empty response from LLM"})}
-            return
 
         # ── Max rounds exceeded ──
         yield {"event": "error", "data": json.dumps({"error": f"Tool call loop exceeded {max_rounds} rounds"})}
