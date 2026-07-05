@@ -189,8 +189,7 @@ DEEPSEEK_API_KEY=sk-xxx   ← 确保 = 后面是你复制来的 key，没有多�
 Stats 的数据来自后端记录的 LLM 调用。先发几条 Chat 消息，再刷新 Stats 页面。
 
 ### LLM 没有调用工具
-确认 `.env` 中 `TOOL_ENABLED=true`。当前只有 DeepSeek 和 OpenAI 适配器支持工具调用。如果用的是 Gemini，工具调用功能尚不可用。
-也可以试试更明确的指令，比如"读取 README.md 的内容"、"看看当前 git 状态"等。
+确认 `.env` 中 `TOOL_ENABLED=true`。如果仍不工作，可以试试更明确的指令，比如"读取 README.md 的内容"、"看看当前 git 状态"等。
 
 ### 工具调用被拦截（橙色卡片）
 治理层拦截工具调用时会在 Chat 界面显示橙色卡片，并标注原因：

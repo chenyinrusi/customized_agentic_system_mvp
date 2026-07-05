@@ -5,23 +5,7 @@ from pathlib import Path
 from typing import Optional
 
 from .base import BaseTool, ToolResult
-
-
-def _resolve_path(path: str, workspace: Path) -> Path:
-    """Resolve a path relative to workspace, rejecting absolute paths."""
-    p = Path(path)
-    if p.is_absolute():
-        raise ValueError(f"Absolute paths not allowed: {path}")
-    return (workspace / p).resolve(strict=False)
-
-
-def _is_outside_workspace(path: Path, workspace: Path) -> bool:
-    """Check whether path falls outside the workspace."""
-    try:
-        path.resolve().relative_to(workspace.resolve())
-        return False
-    except (ValueError, OSError):
-        return True
+from .path_utils import resolve_path as _resolve_path, is_outside_workspace as _is_outside_workspace
 
 
 class ReadFileTool(BaseTool):

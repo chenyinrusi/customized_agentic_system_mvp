@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "customized-agentic-system-mvp"
-version = "0.2.0"
+version = "0.5.0"
 description = "AI Agent system — Chat + Stats MVP"
 authors = [{name = "Chen (Jarry) Pan", email = "jarrypan@gmail.com"}]
 readme = "README.md"

@@ -34,7 +34,7 @@ async def lifespan(app: FastAPI):
     logger.info("MVP backend shutting down")
 
 
-app = FastAPI(title="Agentic System MVP", version="0.4.0", lifespan=lifespan)
+app = FastAPI(title="Agentic System MVP", version="0.5.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -94,7 +94,7 @@ async def auth_middleware(request: Request, call_next):
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "version": "0.4.0"}
+    return {"status": "ok", "version": "0.5.0"}
 
 
 @app.get("/metrics")

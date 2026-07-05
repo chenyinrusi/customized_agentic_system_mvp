@@ -168,6 +168,7 @@ async def chat_stream(req: ChatRequest):
     model = req.model
 
     from src.llm.factory import create_llm, resolve_api_key
+    from src.stats.tracker import get_global_tracker
 
     # Frontend-provided key takes priority over .env
     api_key = req.api_keys.get(provider) or resolve_api_key(provider)
@@ -175,7 +176,8 @@ async def chat_stream(req: ChatRequest):
         raise HTTPException(400, f"No API key for {provider}. Set in .env")
 
     try:
-        llm = create_llm(provider=provider, model=model or None, api_key=api_key)
+        llm = create_llm(provider=provider, model=model or None, api_key=api_key,
+                         stats_tracker=get_global_tracker())
     except Exception as e:
         raise HTTPException(500, f"Failed to create LLM adapter: {e}")
 

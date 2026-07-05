@@ -14,7 +14,7 @@ from ..utils.metrics import LLM_CALLS_TOTAL
 logger = get_logger(__name__)
 
 _tracking_ctx: ContextVar[dict] = ContextVar("tracking_ctx", default={})
-_global_tracker: ContextVar[Optional["StatsTracker"]] = ContextVar("global_tracker", default=None)
+_global_tracker_obj: Optional["StatsTracker"] = None
 
 
 def set_tracking_context(session_id="", agent_name="", task_id="", step=0):
@@ -26,11 +26,13 @@ def get_tracking_context() -> dict:
 
 
 def set_global_tracker(tracker: "StatsTracker"):
-    _global_tracker.set(tracker)
+    global _global_tracker_obj
+    _global_tracker_obj = tracker
 
 
 def get_global_tracker() -> Optional["StatsTracker"]:
-    return _global_tracker.get()
+    global _global_tracker_obj
+    return _global_tracker_obj
 
 
 class StatsTracker:
