@@ -284,8 +284,7 @@ async def rate(record_id: str, quality: str):
         return {"success": False, "detail": "no stats file"}
 
     # Read all lines, mutate the target, write back
-    path = p
-    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
     found = False
     for i, raw in enumerate(lines):
         stripped = raw.strip()
@@ -302,5 +301,5 @@ async def rate(record_id: str, quality: str):
             break
 
     if found:
-        path.write_text("".join(lines), encoding="utf-8")
+        p.write_text("".join(lines), encoding="utf-8")
     return {"success": found}

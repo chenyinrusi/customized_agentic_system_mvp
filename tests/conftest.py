@@ -43,11 +43,8 @@ def mock_stats_jsonl(monkeypatch, tmp_path):
         for r in records:
             f.write(json.dumps(r) + "\n")
     import backend.api.stats as stats_mod
-    original = stats_mod._stats_path
     monkeypatch.setattr(stats_mod, "_stats_path", lambda: p)
     yield p
-    # Restore original (monkeypatch cleans up automatically, but explicit for clarity)
-    monkeypatch.setattr(stats_mod, "_stats_path", original)
 
 
 @pytest.fixture
