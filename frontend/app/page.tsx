@@ -541,7 +541,7 @@ export default function ChatPage() {
                           </div>
                           <div style={{ color: "var(--muted)", fontSize: 12, marginBottom: 8 }}>
                             {evt.path_traversal
-                              ? `🚧 Path outside workspace — "${evt.params?.path || JSON.stringify(evt.params)}" requires approval to access`
+                              ? `🚧 Path outside workspace — requires approval to access (see details below)`
                               : `This tool requires approval — ${evt.risk_level} risk level.`
                             }
                           </div>
