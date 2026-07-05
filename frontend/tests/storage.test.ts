@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   createSession, deriveTitle, loadHistory, saveSessions, saveSession,
   deleteSession, setActiveSession, loadSettings, saveSettings,
+  loadApiKeys, saveApiKeys,
 } from '@/lib/storage';
 
 // Mock localStorage
@@ -113,5 +114,30 @@ describe('setActiveSession', () => {
     const s = createSession();
     setActiveSession(s.id);
     expect(loadHistory().activeSessionId).toBe(s.id);
+  });
+});
+
+describe('loadApiKeys / saveApiKeys', () => {
+  it('returns defaults when nothing saved', () => {
+    const keys = loadApiKeys();
+    expect(keys.deepseek).toBe('');
+    expect(keys.openai).toBe('');
+    expect(keys.gemini).toBe('');
+  });
+
+  it('persists and retrieves custom keys', () => {
+    saveApiKeys({ deepseek: 'sk-ds-test', openai: 'sk-oa-test', gemini: 'gm-test' });
+    const keys = loadApiKeys();
+    expect(keys.deepseek).toBe('sk-ds-test');
+    expect(keys.openai).toBe('sk-oa-test');
+    expect(keys.gemini).toBe('gm-test');
+  });
+
+  it('merges partial keys with defaults', () => {
+    store['agentic_api_keys'] = JSON.stringify({ deepseek: 'sk-partial' });
+    const keys = loadApiKeys();
+    expect(keys.deepseek).toBe('sk-partial');
+    expect(keys.openai).toBe(''); // default
+    expect(keys.gemini).toBe(''); // default
   });
 });
