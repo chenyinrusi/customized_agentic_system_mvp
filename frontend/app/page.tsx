@@ -580,6 +580,11 @@ export default function ChatPage() {
                   <span style={{ fontWeight: 600, fontSize: 13, color: "var(--muted)" }}>
                     {msg.role === "user" ? "You" : "Assistant"}
                   </span>
+                  {msg.role === "assistant" && selectedModel && (
+                    <span style={{ fontSize: 11, color: "var(--accent)", opacity: 0.7 }}>
+                      ({selectedModel})
+                    </span>
+                  )}
                 </div>
                 <div style={{ fontSize: 14, lineHeight: 1.6, wordBreak: "break-word" }}>
                   {msg.role === "assistant" ? (
