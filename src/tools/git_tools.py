@@ -94,6 +94,8 @@ class GitLogTool(BaseTool):
         self.workspace = Path(workspace).resolve()
 
     async def execute(self, count: int = 10, path: str = ".") -> ToolResult:
+        if count <= 0:
+            return ToolResult(success=False, error="count must be positive")
         try:
             resolved = _resolve_path(path, self.workspace)
             if _is_outside_workspace(resolved, self.workspace):

@@ -32,6 +32,13 @@ class ChatRequest(BaseModel):
     history: list[dict] = []
     api_keys: dict[str, str] = {}
 
+    @field_validator("message")
+    @classmethod
+    def validate_message(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("message must not be empty or whitespace-only")
+        return v
+
     @field_validator("temperature")
     @classmethod
     def validate_temperature(cls, v: float) -> float:

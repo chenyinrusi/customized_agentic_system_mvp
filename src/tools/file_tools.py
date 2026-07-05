@@ -35,6 +35,8 @@ class ReadFileTool(BaseTool):
         self.workspace = Path(workspace).resolve()
 
     async def execute(self, path: str, max_lines: int = 200) -> ToolResult:
+        if max_lines < 0:
+            return ToolResult(success=False, error="max_lines must be non-negative")
         try:
             resolved = _resolve_path(path, self.workspace)
             if _is_outside_workspace(resolved, self.workspace):
