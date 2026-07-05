@@ -70,9 +70,10 @@ export default function ChatPage() {
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
-  // ── Fetch providers ──
+  // ── Fetch providers: pass stored apiKeys for dynamic detection ──
   const tryFetchProviders = () => {
-    fetchProviders()
+    const keys = loadApiKeys();
+    fetchProviders(keys)
       .then(setProviders)
       .catch((e) => {
         if (e instanceof AuthError) setShowAuth(true);
@@ -374,9 +375,15 @@ export default function ChatPage() {
               borderRadius: 6, padding: "6px 10px", fontSize: 14,
             }}
           >
-            {Object.entries(providers).map(([k, v]) => (
-              <option key={k} value={k}>{v.label}</option>
-            ))}
+            {Object.keys(providers).length === 0 ? (
+              <option value="">No providers — set API key</option>
+            ) : (
+              Object.entries(providers)
+                .filter(([k]) => k !== "_no_valid_key")
+                .map(([k, v]) => (
+                  <option key={k} value={k}>{v.label}</option>
+                ))
+            )}
           </select>
           <select
             value={selectedModel}
@@ -692,6 +699,8 @@ export default function ChatPage() {
                       const updated = { ...apiKeys, [p]: e.target.value };
                       setApiKeysState(updated);
                       saveApiKeys(updated);
+                      // Re-fetch providers to reflect key changes
+                      tryFetchProviders();
                     }}
                     placeholder={p === "deepseek" ? "sk-..." : p === "openai" ? "sk-..." : "Enter Gemini key"}
                     style={{

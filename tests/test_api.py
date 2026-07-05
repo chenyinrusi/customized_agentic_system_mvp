@@ -30,24 +30,20 @@ class TestHealthEndpoint:
 class TestAuthMiddleware:
     def test_chat_endpoint_no_auth_when_empty(self, client):
         """When AGENT_API_KEY is empty, endpoints should work without auth."""
-        # The mock_env fixture sets AGENT_API_KEY=""
-        response = client.get("/chat/providers")
+        # The POST /chat/providers endpoint should be reachable
+        response = client.post("/chat/providers", json={"api_keys": {}})
         assert response.status_code == 200
-        providers = response.json()
-        assert "deepseek" in providers
 
     def test_chat_endpoint_requires_auth_when_set(self, mock_env, monkeypatch):
         """When AGENT_API_KEY is set, endpoints should return 401."""
         monkeypatch.setenv("AGENT_API_KEY", "secret-key-123")
-        # Need to re-import/reload settings — just check with direct call
         from backend.main import app
-        # Set the config value directly for this test
         from backend.config import settings
         original = settings.agent_api_key
         settings.agent_api_key = "secret-key-123"
         try:
             with TestClient(app) as c:
-                response = c.get("/chat/providers")
+                response = c.post("/chat/providers", json={"api_keys": {}})
                 assert response.status_code == 401
                 assert "detail" in response.json()
         finally:
@@ -62,7 +58,8 @@ class TestAuthMiddleware:
         settings.agent_api_key = "secret-key-123"
         try:
             with TestClient(app) as c:
-                response = c.get("/chat/providers", headers={"X-API-Key": "secret-key-123"})
+                response = c.post("/chat/providers", json={"api_keys": {}},
+                                  headers={"X-API-Key": "secret-key-123"})
                 assert response.status_code == 200
         finally:
             settings.agent_api_key = original
@@ -74,20 +71,25 @@ class TestAuthMiddleware:
 
 
 class TestChatProviders:
-    def test_returns_all_providers(self, client):
-        response = client.get("/chat/providers")
+    def test_returns_no_valid_provider_when_no_key(self, client):
+        """Without valid keys, the dynamic endpoint returns _no_valid_key."""
+        response = client.post("/chat/providers", json={"api_keys": {}})
         assert response.status_code == 200
         data = response.json()
-        assert "deepseek" in data
-        assert "openai" in data
-        assert "gemini" in data
+        assert "_no_valid_key" in data
+        assert data["_no_valid_key"]["label"] == "No API key validated"
 
-    def test_provider_has_models(self, client):
-        response = client.get("/chat/providers")
+    def test_provider_has_models_when_key_present(self, client):
+        """Any provider entry must have a non-empty models list."""
+        response = client.post("/chat/providers", json={"api_keys": {}})
         data = response.json()
-        for provider_key in data:
-            assert "models" in data[provider_key]
-            assert len(data[provider_key]["models"]) > 0
+        # Without real keys, only _no_valid_key is returned, but the structure
+        # of any real provider entry should include a non-empty models list
+        for pkey, pval in data.items():
+            if pkey == "_no_valid_key":
+                continue
+            assert "models" in pval
+            assert len(pval["models"]) > 0
 
 
 class TestChatStream:

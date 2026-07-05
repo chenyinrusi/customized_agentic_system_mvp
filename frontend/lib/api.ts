@@ -53,8 +53,12 @@ async function checkAuth(res: Response): Promise<void> {
 
 // ── Chat ──
 
-export async function fetchProviders() {
-  const res = await fetch(`${API_BASE}/chat/providers`, { headers: headers() });
+export async function fetchProviders(apiKeys: Record<string, string> = {}): Promise<Record<string, any>> {
+  const res = await fetch(`${API_BASE}/chat/providers`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({ api_keys: apiKeys }),
+  });
   await checkAuth(res);
   return res.json();
 }

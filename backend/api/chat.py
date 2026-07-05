@@ -148,25 +148,61 @@ def _should_skip_governance(risk_level: str) -> bool:
     return False
 
 
-@router.get("/providers")
-async def list_providers():
-    return {
-        "deepseek": {
-            "label": "DeepSeek",
-            "models": [("deepseek-v4-flash", "DeepSeek V4 Flash"), ("deepseek-chat", "DeepSeek Chat")],
-            "dynamic": False,
-        },
-        "openai": {
-            "label": "OpenAI",
-            "models": [("gpt-4o", "GPT-4o"), ("gpt-4o-mini", "GPT-4o Mini")],
-            "dynamic": False,
-        },
-        "gemini": {
-            "label": "Gemini",
-            "models": [("gemini-2.5-pro", "Gemini 2.5 Pro"), ("gemini-2.5-flash", "Gemini 2.5 Flash")],
-            "dynamic": False,
-        },
-    }
+# ── Provider definitions (models per provider) ──
+
+_PROVIDER_DEFS: dict[str, dict] = {
+    "deepseek": {
+        "label": "DeepSeek",
+        "base_url": "https://api.deepseek.com",
+        "models": [("deepseek-v4-flash", "DeepSeek V4 Flash"), ("deepseek-chat", "DeepSeek Chat")],
+    },
+    "openai": {
+        "label": "OpenAI",
+        "base_url": "https://api.openai.com/v1",
+        "models": [("gpt-4o", "GPT-4o"), ("gpt-4o-mini", "GPT-4o Mini")],
+    },
+    "gemini": {
+        "label": "Gemini",
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+        "models": [("gemini-2.5-pro", "Gemini 2.5 Pro"), ("gemini-2.5-flash", "Gemini 2.5 Flash")],
+    },
+}
+
+
+class ProviderCheckRequest(BaseModel):
+    api_keys: dict[str, str] = {}
+
+
+@router.post("/providers")
+async def list_providers(req: ProviderCheckRequest):
+    """Return providers whose API keys are valid.
+
+    Frontend sends its stored api_keys; the backend validates each
+    non-empty key with a zero-cost `models.list()` call and returns
+    only providers that responded successfully.
+    """
+    from openai import AsyncOpenAI, APIStatusError
+
+    result: dict[str, dict] = {}
+
+    for provider_name, config in _PROVIDER_DEFS.items():
+        api_key = req.api_keys.get(provider_name, "")
+        if not api_key or not api_key.strip():
+            continue
+
+        try:
+            client = AsyncOpenAI(api_key=api_key.strip(), base_url=config["base_url"])
+            await client.models.list()
+            result[provider_name] = {
+                "label": config["label"],
+                "models": config["models"],
+            }
+        except (APIStatusError, Exception):
+            continue
+
+    if not result:
+        return {"_no_valid_key": {"label": "No API key validated", "models": []}}
+    return result
 
 
 @router.post("/stream")
