@@ -15,6 +15,8 @@
 
 - [x] Chat — SSE streaming, multi-model, multi-turn
 - [x] Stats — dashboard, trends, budget, sessions
+- [x] Tool calling — read_file, list_dir, search_content, git tools
+- [x] Governance — RBAC, rate limiting, injection scan, audit logging
 - [x] Docker Compose deployment
 
 ## Full Version (private)

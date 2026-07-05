@@ -17,6 +17,13 @@ This is an **autonomous agent system** that can call AI APIs. Treat every deploy
 3. Put the service behind a reverse proxy with TLS for production
 4. Set real API keys in `.env` from `.env.example`
 
+### Built-in protections (v0.2.0+)
+
+- **Governance Gate**: every tool call runs through RBAC + rate limiting + injection scan
+- **Path Jail**: `read_file` / `list_dir` reject absolute paths and `..` traversal
+- **Audit Log**: all tool calls recorded in `logs/audit.jsonl` with timestamp, decision, duration
+- **Rate Limit**: max 10 tool calls/minute per user (configurable via `GOVERNANCE_RATE_LIMIT` in `.env`)
+
 ## Reporting a vulnerability
 
 Please **do not open public issues for security vulnerabilities.**
