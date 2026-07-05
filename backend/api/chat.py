@@ -148,24 +148,27 @@ def _should_skip_governance(risk_level: str) -> bool:
     return False
 
 
-# ── Provider definitions (models per provider) ──
+# ── Provider definitions ──
 
-_PROVIDER_DEFS: dict[str, dict] = {
-    "deepseek": {
-        "label": "DeepSeek",
-        "base_url": "https://api.deepseek.com",
-        "models": [("deepseek-v4-flash", "DeepSeek V4 Flash"), ("deepseek-chat", "DeepSeek Chat")],
-    },
-    "openai": {
-        "label": "OpenAI",
-        "base_url": "https://api.openai.com/v1",
-        "models": [("gpt-4o", "GPT-4o"), ("gpt-4o-mini", "GPT-4o Mini")],
-    },
-    "gemini": {
-        "label": "Gemini",
-        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
-        "models": [("gemini-2.5-pro", "Gemini 2.5 Pro"), ("gemini-2.5-flash", "Gemini 2.5 Flash")],
-    },
+_PROVIDER_CONFIGS: dict[str, dict] = {
+    "deepseek": {"label": "DeepSeek", "base_url": "https://api.deepseek.com"},
+    "openai":   {"label": "OpenAI",   "base_url": "https://api.openai.com/v1"},
+    "gemini":   {"label": "Gemini",   "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/"},
+}
+
+# Model filters: keep only chat-capable models from the API response.
+# Each filter receives an openai.Model object (with .id, .object etc.)
+_MODEL_FILTERS: dict[str, object] = {
+    "deepseek": lambda m: m.id.startswith("deepseek") and "embed" not in m.id,
+    "openai":   lambda m: any(kw in m.id for kw in ["gpt", "o1", "o3"]) and "instruct" not in m.id and "realtime" not in m.id,
+    "gemini":   lambda m: m.id.startswith("gemini"),
+}
+
+# Fallback list when the API returns no chat models (e.g. unsupported endpoint)
+_FALLBACK_MODELS: dict[str, list[tuple[str, str]]] = {
+    "deepseek": [("deepseek-v4-flash", "DeepSeek V4 Flash"), ("deepseek-v4-pro", "DeepSeek V4 Pro")],
+    "openai":   [("gpt-4o", "GPT-4o"), ("gpt-4o-mini", "GPT-4o Mini")],
+    "gemini":   [("gemini-2.5-pro", "Gemini 2.5 Pro"), ("gemini-2.5-flash", "Gemini 2.5 Flash")],
 }
 
 
@@ -175,27 +178,40 @@ class ProviderCheckRequest(BaseModel):
 
 @router.post("/providers")
 async def list_providers(req: ProviderCheckRequest):
-    """Return providers whose API keys are valid.
+    """Return providers whose API keys are valid (dynamically verified).
 
     Frontend sends its stored api_keys; the backend validates each
-    non-empty key with a zero-cost `models.list()` call and returns
-    only providers that responded successfully.
+    non-empty key with a zero-cost `models.list()` call, fetches the
+    available chat models from the API, and returns only providers
+    that responded successfully.
     """
     from openai import AsyncOpenAI, APIStatusError
 
     result: dict[str, dict] = {}
 
-    for provider_name, config in _PROVIDER_DEFS.items():
+    for provider_name, config in _PROVIDER_CONFIGS.items():
         api_key = req.api_keys.get(provider_name, "")
         if not api_key or not api_key.strip():
             continue
 
         try:
             client = AsyncOpenAI(api_key=api_key.strip(), base_url=config["base_url"])
-            await client.models.list()
+            models_resp = await client.models.list()
+
+            # Try to fetch models dynamically
+            filter_fn = _MODEL_FILTERS.get(provider_name)
+            models: list[tuple[str, str]] = []
+            if filter_fn:
+                for m in models_resp.data:
+                    if filter_fn(m):
+                        models.append((m.id, m.id))
+
+            if not models:
+                models = _FALLBACK_MODELS.get(provider_name, [])
+
             result[provider_name] = {
                 "label": config["label"],
-                "models": config["models"],
+                "models": models,
             }
         except (APIStatusError, Exception):
             continue
