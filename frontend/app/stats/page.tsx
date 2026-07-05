@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import { Loader2, RefreshCw } from "lucide-react";
-import { getStatsSummary, getSessions, getFilterOptions, getBudgetInfo, getTrends } from "@/lib/api";
+import { getStatsSummary, getSessions, getFilterOptions, getBudgetInfo, getTrends, AuthError, getApiKey } from "@/lib/api";
 import type { StatsSummary, SessionReport, FilterOptions, BudgetInfo, TrendPoint } from "@/lib/types";
 
 const COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4"];
@@ -20,6 +20,7 @@ export default function StatsPage() {
   const [trends, setTrends] = useState<TrendPoint[]>([]);
   const [trendBucket, setTrendBucket] = useState<"hour" | "day">("hour");
   const [filters, setFilters] = useState({ agent: "", model: "", session: "", date_from: "", date_to: "" });
+  const [authRequired, setAuthRequired] = useState(false);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -34,12 +35,18 @@ export default function StatsPage() {
       setSessions(sessResp.sessions);
       setBudget(budgetData);
       setTrends(trendData.points || []);
-    } catch {}
+    } catch (e) {
+      if (e instanceof AuthError) setAuthRequired(true);
+    }
     setLoading(false);
   }, [filters, trendBucket]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
-  useEffect(() => { getFilterOptions().then(setFilterOptions).catch(() => {}); }, []);
+  useEffect(() => {
+    getFilterOptions()
+      .then(setFilterOptions)
+      .catch((e) => { if (e instanceof AuthError) setAuthRequired(true); });
+  }, []);
 
   return (
     <div style={{ maxWidth: 1100, margin: "0 auto", padding: 20 }}>
@@ -49,6 +56,21 @@ export default function StatsPage() {
           <RefreshCw size={14} /> Refresh
         </button>
       </div>
+
+      {authRequired && (
+        <div style={{
+          marginBottom: 20, padding: 16, borderRadius: 8,
+          background: "rgba(255,165,0,0.08)", border: "1px solid rgba(255,165,0,0.2)",
+          textAlign: "center",
+        }}>
+          <div style={{ fontSize: 14, color: "#ffa500", marginBottom: 4 }}>
+            Authentication required
+          </div>
+          <div style={{ fontSize: 13, color: "var(--muted)" }}>
+            Set your API key on the <a href="/" style={{ color: "var(--accent)" }}>Chat page</a> first.
+          </div>
+        </div>
+      )}
 
       {/* Filters */}
       {filterOptions && (

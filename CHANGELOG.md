@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.2.1 (2026-07-05) — Fixes + Authentication
+
+### Bug Fixes
+- Fix duplicate user message sent to LLM (frontend history included current message + backend appended again)
+- Fix version strings in `backend/main.py` from `0.1.0` to `0.2.0`
+- Add missing Gemini adapter (`src/llm/gemini_adapter.py`) using Google's OpenAI-compatible endpoint
+
+### Authentication (Phase 1)
+- API Key middleware in backend: checks `X-API-Key` header against `AGENT_API_KEY` env var
+- Auth disabled when `AGENT_API_KEY` is empty (backward compatible)
+- Frontend: API Key input UI on Chat page, stored in localStorage
+- Frontend: 401 detection in all API calls with `AuthError` class
+- Stats page: auth-required message with link to Chat page
+
 ## v0.2.0 (2026-07-05) — Governance + Tool Calling
 
 ### Tools (MVP Phase 2)

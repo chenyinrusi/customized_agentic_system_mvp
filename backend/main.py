@@ -9,8 +9,9 @@ if _project_root not in sys.path:
 
 from contextlib import asynccontextmanager
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from backend.config import settings
 from src.utils.logging import setup_logging
 from loguru import logger
@@ -38,6 +39,29 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# ── API Key authentication middleware ──
+@app.middleware("http")
+async def auth_middleware(request: Request, call_next):
+    # Allow CORS preflight and health check without auth
+    if request.method == "OPTIONS" or request.url.path == "/health":
+        return await call_next(request)
+
+    api_key_required = settings.agent_api_key
+    if not api_key_required:
+        # Auth disabled — passthrough
+        return await call_next(request)
+
+    provided = request.headers.get("X-API-Key", "")
+    if provided == api_key_required:
+        return await call_next(request)
+
+    return JSONResponse(
+        status_code=401,
+        content={"detail": "Missing or invalid API key. Set X-API-Key header."},
+        headers={"WWW-Authenticate": "ApiKey"},
+    )
 
 
 @app.get("/health")

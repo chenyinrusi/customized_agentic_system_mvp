@@ -3,7 +3,7 @@ import { useState, useRef, useEffect } from "react";
 import { Send, Bot, User, FileText, FolderOpen, Search, GitBranch, AlertTriangle, CheckCircle, XCircle } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { streamChat, fetchProviders } from "@/lib/api";
+import { streamChat, fetchProviders, AuthError, setApiKey, getApiKey } from "@/lib/api";
 import type { ChatMessage, ToolCallEvent } from "@/lib/types";
 
 const TOOL_ICONS: Record<string, any> = {
@@ -24,11 +24,22 @@ export default function ChatPage() {
   const [model, setModel] = useState("");
   const [providers, setProviders] = useState<Record<string, any>>({});
   const [toolEvents, setToolEvents] = useState<ToolCallEvent[]>([]);
+  const [authKey, setAuthKeyInput] = useState(getApiKey());
+  const [showAuth, setShowAuth] = useState(false);
+  const [authError, setAuthError] = useState("");
   const chatEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
+  const tryFetchProviders = () => {
+    fetchProviders()
+      .then(setProviders)
+      .catch((e) => {
+        if (e instanceof AuthError) setShowAuth(true);
+      });
+  };
+
   useEffect(() => {
-    fetchProviders().then(setProviders).catch(() => {});
+    tryFetchProviders();
   }, []);
 
   useEffect(() => {
@@ -79,17 +90,35 @@ export default function ChatPage() {
         }
       }
     } catch (e: any) {
-      setMessages((prev) => {
-        const updated = [...prev];
-        updated[updated.length - 1] = {
-          ...updated[updated.length - 1],
-          content: `Error: ${e.message || "Connection failed"}`,
-        };
-        return updated;
-      });
+      if (e instanceof AuthError) {
+        setShowAuth(true);
+        // Remove the empty assistant placeholder
+        setMessages((prev) => prev.slice(0, -1));
+      } else {
+        setMessages((prev) => {
+          const updated = [...prev];
+          updated[updated.length - 1] = {
+            ...updated[updated.length - 1],
+            content: `Error: ${e.message || "Connection failed"}`,
+          };
+          return updated;
+        });
+      }
     }
     setLoading(false);
     inputRef.current?.focus();
+  };
+
+  const handleAuthSubmit = async () => {
+    if (!authKey.trim()) return;
+    setApiKey(authKey.trim());
+    setAuthError("");
+    try {
+      await fetchProviders().then(setProviders);
+      setShowAuth(false);
+    } catch (e: any) {
+      setAuthError(e instanceof AuthError ? e.message : "Connection failed. Check your API key.");
+    }
   };
 
   const modelsForProvider = providers[provider]?.models || [];
@@ -125,9 +154,49 @@ export default function ChatPage() {
         </select>
       </div>
 
+      {/* API Key prompt */}
+      {showAuth && (
+        <div style={{
+          marginBottom: 16, padding: 12, borderRadius: 8,
+          background: "rgba(255,165,0,0.08)", border: "1px solid rgba(255,165,0,0.2)",
+        }}>
+          <div style={{ fontSize: 14, fontWeight: 600, color: "#ffa500", marginBottom: 8 }}>
+            API Key Required
+          </div>
+          <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 8 }}>
+            The backend requires authentication. Enter your API key to continue.
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <input
+              type="password"
+              value={authKey}
+              onChange={(e) => setAuthKeyInput(e.target.value)}
+              placeholder="Enter API key..."
+              style={{
+                flex: 1, background: "var(--surface)", color: "var(--text)",
+                border: "1px solid #444", borderRadius: 6, padding: "8px 12px", fontSize: 14,
+              }}
+              onKeyDown={(e) => { if (e.key === "Enter") handleAuthSubmit(); }}
+            />
+            <button
+              onClick={handleAuthSubmit}
+              style={{
+                background: "var(--accent)", color: "#000", border: "none",
+                borderRadius: 6, padding: "8px 16px", fontWeight: 600, cursor: "pointer",
+              }}
+            >
+              Connect
+            </button>
+          </div>
+          {authError && (
+            <div style={{ fontSize: 12, color: "#ff5050", marginTop: 8 }}>{authError}</div>
+          )}
+        </div>
+      )}
+
       {/* Messages */}
       <div style={{ flex: 1, overflow: "auto", marginBottom: 16 }}>
-        {messages.length === 0 && (
+        {messages.length === 0 && !showAuth && (
           <div style={{ textAlign: "center", color: "var(--muted)", marginTop: 100 }}>
             <Bot size={48} style={{ margin: "0 auto 16px", opacity: 0.3 }} />
             <p>Start a conversation — messages are streamed in real-time.</p>

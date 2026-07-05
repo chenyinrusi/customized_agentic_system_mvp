@@ -1,5 +1,36 @@
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8020").replace(/\/+$/, "");
-const API_KEY = (process.env.NEXT_PUBLIC_AGENT_API_KEY || "").trim();
+
+// Auth helpers
+function getStoredApiKey(): string {
+  if (typeof window === "undefined") return "";
+  return localStorage.getItem("agent_api_key") || "";
+}
+
+export function getApiKey(): string {
+  // Priority: env var > localStorage
+  const envKey = (process.env.NEXT_PUBLIC_AGENT_API_KEY || "").trim();
+  return envKey || getStoredApiKey();
+}
+
+export function setApiKey(key: string): void {
+  if (typeof window !== "undefined") {
+    localStorage.setItem("agent_api_key", key);
+  }
+}
+
+export function clearApiKey(): void {
+  if (typeof window !== "undefined") {
+    localStorage.removeItem("agent_api_key");
+  }
+}
+
+// Auth error class
+export class AuthError extends Error {
+  constructor(message = "Authentication required") {
+    super(message);
+    this.name = "AuthError";
+  }
+}
 
 import type {
   StatsSummary, SessionsResponse, FilterOptions,
@@ -8,14 +39,22 @@ import type {
 
 function headers(): Record<string, string> {
   const h: Record<string, string> = { "Content-Type": "application/json" };
-  if (API_KEY) h["X-API-Key"] = API_KEY;
+  const key = getApiKey();
+  if (key) h["X-API-Key"] = key;
   return h;
+}
+
+async function checkAuth(res: Response): Promise<void> {
+  if (res.status === 401) {
+    throw new AuthError("Invalid or missing API key. Please set your API key to continue.");
+  }
 }
 
 // ── Chat ──
 
 export async function fetchProviders() {
   const res = await fetch(`${API_BASE}/chat/providers`, { headers: headers() });
+  await checkAuth(res);
   return res.json();
 }
 
@@ -32,6 +71,7 @@ export async function* streamChat(
     body: JSON.stringify({ message, provider, model, system_prompt: systemPrompt, history }),
   });
 
+  await checkAuth(res);
   if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
 
   const reader = res.body.getReader();
@@ -64,6 +104,7 @@ export async function* streamChat(
 
 export async function getFilterOptions(): Promise<FilterOptions> {
   const res = await fetch(`${API_BASE}/stats/filters`, { headers: headers() });
+  await checkAuth(res);
   return res.json();
 }
 
@@ -72,6 +113,7 @@ export async function getStatsSummary(params: Record<string, string | number> = 
     Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)]))
   ).toString();
   const res = await fetch(`${API_BASE}/stats/summary?${qs}`, { headers: headers() });
+  await checkAuth(res);
   return res.json();
 }
 
@@ -80,6 +122,7 @@ export async function getSessions(params: Record<string, string | number> = {}):
     Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)]))
   ).toString();
   const res = await fetch(`${API_BASE}/stats/sessions?${qs}`, { headers: headers() });
+  await checkAuth(res);
   return res.json();
 }
 
@@ -89,11 +132,13 @@ export async function getTrends(
 ): Promise<TrendsResponse> {
   const qs = new URLSearchParams({ bucket, ...params }).toString();
   const res = await fetch(`${API_BASE}/stats/trends?${qs}`, { headers: headers() });
+  await checkAuth(res);
   return res.json();
 }
 
 export async function getBudgetInfo(): Promise<BudgetInfo> {
   const res = await fetch(`${API_BASE}/stats/budget`, { headers: headers() });
+  await checkAuth(res);
   return res.json();
 }
 
@@ -102,5 +147,6 @@ export async function rateCall(recordId: string, quality: "good" | "bad") {
     method: "POST",
     headers: headers(),
   });
+  await checkAuth(res);
   return res.json();
 }
