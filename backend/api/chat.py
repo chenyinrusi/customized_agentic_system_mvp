@@ -365,6 +365,7 @@ async def chat_stream(req: ChatRequest):
                             messages.append(Message(
                                 role=Role.ASSISTANT,
                                 content="",
+                                reasoning_content=response.reasoning_content,
                                 tool_calls=[asst_tc],
                             ))
                             # Add a placeholder tool result so the LLM can continue
@@ -420,6 +421,7 @@ async def chat_stream(req: ChatRequest):
                         messages.append(Message(
                             role=Role.ASSISTANT,
                             content="",
+                            reasoning_content=response.reasoning_content,
                             tool_calls=[asst_tc],
                         ))
                         messages.append(Message(
