@@ -1,0 +1,110 @@
+// ── Chat History Persistence (v0.3.0) ──
+import type { ChatSession, ChatHistoryStore } from "./types";
+
+const STORAGE_KEY = "agentic_chat_history";
+const ACTIVE_KEY = "agentic_active_session";
+
+/**
+ * Load all chat history from localStorage.
+ * Returns sessions sorted by updatedAt descending.
+ */
+export function loadHistory(): ChatHistoryStore {
+  if (typeof window === "undefined") {
+    return { sessions: [], activeSessionId: null };
+  }
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const sessions: ChatSession[] = raw ? JSON.parse(raw) : [];
+    const activeId = localStorage.getItem(ACTIVE_KEY) || null;
+    return { sessions, activeSessionId: activeId };
+  } catch {
+    return { sessions: [], activeSessionId: null };
+  }
+}
+
+/**
+ * Save the full session list. Call after any session mutation.
+ */
+export function saveSessions(sessions: ChatSession[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    // Sort by updatedAt descending before saving
+    sessions.sort((a, b) => b.updatedAt - a.updatedAt);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+  } catch (e) {
+    console.warn("Failed to save chat history to localStorage:", e);
+  }
+}
+
+/**
+ * Save or update a single session in the store.
+ */
+export function saveSession(session: ChatSession): void {
+  const { sessions } = loadHistory();
+  const idx = sessions.findIndex((s) => s.id === session.id);
+  if (idx >= 0) {
+    sessions[idx] = session;
+  } else {
+    sessions.unshift(session);
+  }
+  saveSessions(sessions);
+}
+
+/**
+ * Delete a session by id.
+ */
+export function deleteSession(id: string): void {
+  const { sessions, activeSessionId } = loadHistory();
+  const filtered = sessions.filter((s) => s.id !== id);
+  saveSessions(filtered);
+  // Clear active if it was the deleted session
+  if (activeSessionId === id) {
+    setActiveSession(filtered.length > 0 ? filtered[0].id : null);
+  }
+}
+
+/**
+ * Set the active session id.
+ */
+export function setActiveSession(id: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (id) {
+      localStorage.setItem(ACTIVE_KEY, id);
+    } else {
+      localStorage.removeItem(ACTIVE_KEY);
+    }
+  } catch (e) {
+    console.warn("Failed to save active session:", e);
+  }
+}
+
+/**
+ * Create a new empty session.
+ */
+export function createSession(
+  provider: string = "deepseek",
+  model: string = ""
+): ChatSession {
+  const id = crypto.randomUUID();
+  return {
+    id,
+    title: "New Chat",
+    messages: [],
+    toolEvents: [],
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    provider,
+    model,
+  };
+}
+
+/**
+ * Generate a title from the first user message.
+ * Truncates to 40 chars and strips newlines.
+ */
+export function deriveTitle(message: string): string {
+  const cleaned = message.replace(/\n/g, " ").trim();
+  if (cleaned.length <= 40) return cleaned;
+  return cleaned.slice(0, 37) + "...";
+}

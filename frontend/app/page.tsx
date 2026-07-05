@@ -1,10 +1,15 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { Send, Bot, User, FileText, FolderOpen, Search, GitBranch, AlertTriangle, CheckCircle, XCircle } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { streamChat, fetchProviders, AuthError, setApiKey, getApiKey } from "@/lib/api";
-import type { ChatMessage, ToolCallEvent } from "@/lib/types";
+import {
+  loadHistory, saveSessions, saveSession, setActiveSession as persistActiveSession,
+  createSession, deriveTitle,
+} from "@/lib/storage";
+import type { ChatMessage, ToolCallEvent, ChatSession } from "@/lib/types";
+import Sidebar from "@/components/Sidebar";
 
 const TOOL_ICONS: Record<string, any> = {
   read_file: FileText,
@@ -17,19 +22,42 @@ const TOOL_ICONS: Record<string, any> = {
 };
 
 export default function ChatPage() {
+  // ── Persistent session state ──
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+
+  // ── Live chat state ──
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [toolEvents, setToolEvents] = useState<ToolCallEvent[]>([]);
   const [provider, setProvider] = useState("deepseek");
   const [model, setModel] = useState("");
   const [providers, setProviders] = useState<Record<string, any>>({});
-  const [toolEvents, setToolEvents] = useState<ToolCallEvent[]>([]);
+
+  // ── UI state ──
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
   const [authKey, setAuthKeyInput] = useState(getApiKey());
   const [showAuth, setShowAuth] = useState(false);
   const [authError, setAuthError] = useState("");
+
   const chatEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
+  // ── Refs for callbacks (avoid stale closures) ──
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const toolEventsRef = useRef(toolEvents);
+  toolEventsRef.current = toolEvents;
+  const providerRef = useRef(provider);
+  providerRef.current = provider;
+  const modelRef = useRef(model);
+  modelRef.current = model;
+  const sessionsRef = useRef(sessions);
+  sessionsRef.current = sessions;
+  const activeSessionIdRef = useRef(activeSessionId);
+  activeSessionIdRef.current = activeSessionId;
+
+  // ── Fetch providers ──
   const tryFetchProviders = () => {
     fetchProviders()
       .then(setProviders)
@@ -38,14 +66,137 @@ export default function ChatPage() {
       });
   };
 
+  // ── Initialize: load history → restore or create session ──
   useEffect(() => {
+    const { sessions: loaded, activeSessionId: storedActiveId } = loadHistory();
+
+    let active: ChatSession | undefined;
+    if (storedActiveId) {
+      active = loaded.find((s) => s.id === storedActiveId);
+    }
+    if (!active && loaded.length > 0) {
+      active = loaded[0];
+    }
+    if (!active) {
+      active = createSession();
+      loaded.unshift(active);
+      saveSessions(loaded);
+      persistActiveSession(active.id);
+    }
+
+    setSessions(loaded);
+    setActiveSessionId(active.id);
+    setMessages(active.messages);
+    setToolEvents(active.toolEvents);
+    setProvider(active.provider);
+    setModel(active.model);
+
     tryFetchProviders();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // ── Auto-scroll ──
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  // ── Helper: persist current live state into the active session ──
+  const persistCurrentSession = useCallback(() => {
+    const sid = activeSessionIdRef.current;
+    if (!sid) return;
+
+    const msgs = messagesRef.current;
+    const events = toolEventsRef.current;
+    const prov = providerRef.current;
+    const mod = modelRef.current;
+    const all = sessionsRef.current;
+
+    const idx = all.findIndex((s) => s.id === sid);
+    if (idx < 0) return;
+
+    const session = all[idx];
+    const updated: ChatSession = {
+      ...session,
+      messages: msgs,
+      toolEvents: events,
+      provider: prov,
+      model: mod,
+      updatedAt: Date.now(),
+      title: session.title === "New Chat" && msgs.length > 0
+        ? deriveTitle(msgs.find((m) => m.role === "user")?.content || "New Chat")
+        : session.title,
+    };
+
+    all[idx] = updated;
+    sessionsRef.current = all;
+    setSessions([...all]);
+    saveSessions(all);
+  }, []);
+
+  // ── Switch session ──
+  const handleSwitchSession = useCallback((session: ChatSession) => {
+    persistCurrentSession();
+    setActiveSessionId(session.id);
+    setMessages(session.messages);
+    setToolEvents(session.toolEvents);
+    setProvider(session.provider);
+    setModel(session.model);
+  }, [persistCurrentSession]);
+
+  // ── New chat ──
+  const handleNewChat = useCallback(() => {
+    persistCurrentSession();
+
+    const prov = providerRef.current;
+    const mod = modelRef.current;
+    const session = createSession(prov, mod);
+    saveSession(session);
+
+    const all = sessionsRef.current;
+    const updated = [session, ...all];
+    sessionsRef.current = updated;
+    setSessions(updated);
+    setActiveSessionId(session.id);
+    setMessages([]);
+    setToolEvents([]);
+  }, [persistCurrentSession]);
+
+  // ── Delete session ──
+  const handleDeleteSession = useCallback((id: string) => {
+    const all = sessionsRef.current;
+    const remaining = all.filter((s) => s.id !== id);
+    sessionsRef.current = remaining;
+    setSessions(remaining);
+    saveSessions(remaining);
+
+    // If deleting active, switch to the next available
+    if (id === activeSessionIdRef.current) {
+      if (remaining.length > 0) {
+        const next = remaining[0];
+        setActiveSessionId(next.id);
+        persistActiveSession(next.id);
+        setMessages(next.messages);
+        setToolEvents(next.toolEvents);
+        setProvider(next.provider);
+        setModel(next.model);
+      } else {
+        // No sessions left — create a fresh one
+        const fresh = createSession();
+        saveSession(fresh);
+        const withFresh = [fresh];
+        sessionsRef.current = withFresh;
+        setSessions(withFresh);
+        setActiveSessionId(fresh.id);
+        persistActiveSession(fresh.id);
+        setMessages([]);
+        setToolEvents([]);
+        setProvider("deepseek");
+        setModel("");
+      }
+    }
+  }, []);
+
+  // ── Send message ──
   const handleSend = async () => {
     const text = input.trim();
     if (!text || loading) return;
@@ -92,7 +243,6 @@ export default function ChatPage() {
     } catch (e: any) {
       if (e instanceof AuthError) {
         setShowAuth(true);
-        // Remove the empty assistant placeholder
         setMessages((prev) => prev.slice(0, -1));
       } else {
         setMessages((prev) => {
@@ -107,6 +257,9 @@ export default function ChatPage() {
     }
     setLoading(false);
     inputRef.current?.focus();
+
+    // Persist after streaming completes
+    setTimeout(() => persistCurrentSession(), 0);
   };
 
   const handleAuthSubmit = async () => {
@@ -125,223 +278,243 @@ export default function ChatPage() {
   const selectedModel = model || (modelsForProvider[0]?.[0] || "");
 
   return (
-    <div style={{ maxWidth: 800, margin: "0 auto", padding: 20, display: "flex", flexDirection: "column", height: "calc(100vh - 49px)" }}>
-      {/* Model selector */}
-      <div style={{ display: "flex", gap: 12, marginBottom: 16, alignItems: "center" }}>
-        <select
-          value={provider}
-          onChange={(e) => { setProvider(e.target.value); setModel(""); }}
-          style={{
-            background: "var(--surface)", color: "var(--text)", border: "1px solid #444",
-            borderRadius: 6, padding: "6px 10px", fontSize: 14,
-          }}
-        >
-          {Object.entries(providers).map(([k, v]) => (
-            <option key={k} value={k}>{v.label}</option>
-          ))}
-        </select>
-        <select
-          value={selectedModel}
-          onChange={(e) => setModel(e.target.value)}
-          style={{
-            background: "var(--surface)", color: "var(--text)", border: "1px solid #444",
-            borderRadius: 6, padding: "6px 10px", fontSize: 14, flex: 1, maxWidth: 300,
-          }}
-        >
-          {modelsForProvider.map(([id, label]: [string, string]) => (
-            <option key={id} value={id}>{label}</option>
-          ))}
-        </select>
-      </div>
+    <div style={{ display: "flex", height: "calc(100vh - 49px)" }}>
+      {/* ── Sidebar ── */}
+      <Sidebar
+        sessions={sessions}
+        activeId={activeSessionId}
+        onSwitch={handleSwitchSession}
+        onNew={handleNewChat}
+        onDelete={handleDeleteSession}
+      />
 
-      {/* API Key prompt */}
-      {showAuth && (
-        <div style={{
-          marginBottom: 16, padding: 12, borderRadius: 8,
-          background: "rgba(255,165,0,0.08)", border: "1px solid rgba(255,165,0,0.2)",
-        }}>
-          <div style={{ fontSize: 14, fontWeight: 600, color: "#ffa500", marginBottom: 8 }}>
-            API Key Required
-          </div>
-          <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 8 }}>
-            The backend requires authentication. Enter your API key to continue.
-          </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <input
-              type="password"
-              value={authKey}
-              onChange={(e) => setAuthKeyInput(e.target.value)}
-              placeholder="Enter API key..."
-              style={{
-                flex: 1, background: "var(--surface)", color: "var(--text)",
-                border: "1px solid #444", borderRadius: 6, padding: "8px 12px", fontSize: 14,
-              }}
-              onKeyDown={(e) => { if (e.key === "Enter") handleAuthSubmit(); }}
-            />
-            <button
-              onClick={handleAuthSubmit}
-              style={{
-                background: "var(--accent)", color: "#000", border: "none",
-                borderRadius: 6, padding: "8px 16px", fontWeight: 600, cursor: "pointer",
-              }}
-            >
-              Connect
-            </button>
-          </div>
-          {authError && (
-            <div style={{ fontSize: 12, color: "#ff5050", marginTop: 8 }}>{authError}</div>
-          )}
+      {/* ── Main chat area ── */}
+      <div style={{
+        flex: 1,
+        maxWidth: 800,
+        margin: "0 auto",
+        padding: "20px 20px 20px 60px",
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+      }}>
+        {/* Model selector */}
+        <div style={{ display: "flex", gap: 12, marginBottom: 16, alignItems: "center" }}>
+          <select
+            value={provider}
+            onChange={(e) => { setProvider(e.target.value); setModel(""); }}
+            style={{
+              background: "var(--surface)", color: "var(--text)", border: "1px solid #444",
+              borderRadius: 6, padding: "6px 10px", fontSize: 14,
+            }}
+          >
+            {Object.entries(providers).map(([k, v]) => (
+              <option key={k} value={k}>{v.label}</option>
+            ))}
+          </select>
+          <select
+            value={selectedModel}
+            onChange={(e) => setModel(e.target.value)}
+            style={{
+              background: "var(--surface)", color: "var(--text)", border: "1px solid #444",
+              borderRadius: 6, padding: "6px 10px", fontSize: 14, flex: 1, maxWidth: 300,
+            }}
+          >
+            {modelsForProvider.map(([id, label]: [string, string]) => (
+              <option key={id} value={id}>{label}</option>
+            ))}
+          </select>
         </div>
-      )}
 
-      {/* Messages */}
-      <div style={{ flex: 1, overflow: "auto", marginBottom: 16 }}>
-        {messages.length === 0 && !showAuth && (
-          <div style={{ textAlign: "center", color: "var(--muted)", marginTop: 100 }}>
-            <Bot size={48} style={{ margin: "0 auto 16px", opacity: 0.3 }} />
-            <p>Start a conversation — messages are streamed in real-time.</p>
+        {/* API Key prompt */}
+        {showAuth && (
+          <div style={{
+            marginBottom: 16, padding: 12, borderRadius: 8,
+            background: "rgba(255,165,0,0.08)", border: "1px solid rgba(255,165,0,0.2)",
+          }}>
+            <div style={{ fontSize: 14, fontWeight: 600, color: "#ffa500", marginBottom: 8 }}>
+              API Key Required
+            </div>
+            <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 8 }}>
+              The backend requires authentication. Enter your API key to continue.
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input
+                type="password"
+                value={authKey}
+                onChange={(e) => setAuthKeyInput(e.target.value)}
+                placeholder="Enter API key..."
+                style={{
+                  flex: 1, background: "var(--surface)", color: "var(--text)",
+                  border: "1px solid #444", borderRadius: 6, padding: "8px 12px", fontSize: 14,
+                }}
+                onKeyDown={(e) => { if (e.key === "Enter") handleAuthSubmit(); }}
+              />
+              <button
+                onClick={handleAuthSubmit}
+                style={{
+                  background: "var(--accent)", color: "#000", border: "none",
+                  borderRadius: 6, padding: "8px 16px", fontWeight: 600, cursor: "pointer",
+                }}
+              >
+                Connect
+              </button>
+            </div>
+            {authError && (
+              <div style={{ fontSize: 12, color: "#ff5050", marginTop: 8 }}>{authError}</div>
+            )}
           </div>
         )}
-        {messages.map((msg, i) => (
-          <div key={i}>
-            {/* ── Tool call cards (above messages) ── */}
-            {msg.role === "assistant" && toolEvents.length > 0 && i === messages.length - 1 && (
-              <div style={{ marginBottom: 8, display: "flex", flexDirection: "column", gap: 4 }}>
-                {toolEvents.map((evt, j) => {
-                  if (evt.type === "tool_call") {
-                    const Icon = TOOL_ICONS[evt.name] || Bot;
-                    return (
-                      <div key={j} style={{
-                        display: "flex", alignItems: "center", gap: 8,
-                        padding: "6px 12px", borderRadius: 6,
-                        background: "rgba(0,200,150,0.08)", border: "1px solid rgba(0,200,150,0.2)",
-                        fontSize: 13, color: "var(--green)",
-                      }}>
-                        <Icon size={14} />
-                        <span style={{ fontWeight: 500 }}>{evt.name}</span>
-                        <span style={{ color: "var(--muted)", fontSize: 12 }}>
-                          {JSON.stringify(evt.params || {})}
-                        </span>
-                      </div>
-                    );
-                  }
-                  if (evt.type === "tool_result") {
-                    return (
-                      <div key={j} style={{
-                        display: "flex", alignItems: "center", gap: 8,
-                        padding: "6px 12px", borderRadius: 6,
-                        background: evt.success ? "rgba(0,200,150,0.05)" : "rgba(255,80,80,0.08)",
-                        border: `1px solid ${evt.success ? "rgba(0,200,150,0.15)" : "rgba(255,80,80,0.2)"}`,
-                        fontSize: 13, color: evt.success ? "var(--green)" : "#ff5050",
-                      }}>
-                        {evt.success ? <CheckCircle size={14} /> : <XCircle size={14} />}
-                        <span>{evt.success ? "Execution complete" : `Error: ${evt.error || "unknown"}`}</span>
-                        <span style={{ color: "var(--muted)", fontSize: 12, marginLeft: "auto" }}>
-                          {evt.data?.lines ? `${evt.data.lines} lines` : evt.data?.count ? `${evt.data.count} results` : ""}
-                        </span>
-                      </div>
-                    );
-                  }
-                  if (evt.type === "tool_blocked") {
-                    return (
-                      <div key={j} style={{
-                        display: "flex", alignItems: "center", gap: 8,
-                        padding: "6px 12px", borderRadius: 6,
-                        background: "rgba(255,165,0,0.08)", border: "1px solid rgba(255,165,0,0.2)",
-                        fontSize: 13, color: "#ffa500",
-                      }}>
-                        <AlertTriangle size={14} />
-                        <span style={{ fontWeight: 500 }}>{evt.name}</span>
-                        <span style={{ fontSize: 12 }}>Blocked: {evt.reason || "governance policy"}</span>
-                      </div>
-                    );
-                  }
-                  return null;
-                })}
-              </div>
-            )}
-            <div style={{
-              padding: "12px 16px",
-              marginBottom: 8,
-              borderRadius: 8,
-              background: msg.role === "assistant" ? "var(--surface)" : "transparent",
-              border: msg.role === "assistant" ? "1px solid #333" : "none",
-            }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                {msg.role === "user" ? (
-                  <User size={16} color="var(--accent)" />
-                ) : (
-                  <Bot size={16} color="var(--green)" />
-                )}
-                <span style={{ fontWeight: 600, fontSize: 13, color: "var(--muted)" }}>
-                  {msg.role === "user" ? "You" : "Assistant"}
-                </span>
-              </div>
-              <div style={{ fontSize: 14, lineHeight: 1.6, wordBreak: "break-word" }}>
-                {msg.role === "assistant" ? (
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                    {msg.content || (loading && i === messages.length - 1 ? "▊" : "")}
-                  </ReactMarkdown>
-                ) : (
-                  msg.content
-                )}
-              </div>
-              {loading && i === messages.length - 1 && msg.role === "assistant" && msg.content && (
-                <span style={{ color: "var(--accent)", fontSize: 12 }}>typing...</span>
-              )}
-            </div>
-          </div>
-        ))}
-        <div ref={chatEndRef} />
-      </div>
 
-      {/* Input */}
-      <div style={{ display: "flex", gap: 10 }}>
-        <textarea
-          ref={inputRef}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              handleSend();
-            }
-          }}
-          placeholder="Type a message... (Enter to send, Shift+Enter for new line)"
-          disabled={loading}
-          rows={2}
-          style={{
-            flex: 1,
-            background: "var(--surface)",
-            color: "var(--text)",
-            border: "1px solid #444",
-            borderRadius: 8,
-            padding: "10px 14px",
-            fontSize: 14,
-            resize: "none",
-            outline: "none",
-          }}
-        />
-        <button
-          onClick={handleSend}
-          disabled={loading || !input.trim()}
-          style={{
-            background: loading ? "#333" : "var(--accent)",
-            color: loading ? "var(--muted)" : "#000",
-            border: "none",
-            borderRadius: 8,
-            padding: "10px 16px",
-            cursor: loading ? "not-allowed" : "pointer",
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            fontWeight: 600,
-            fontSize: 14,
-          }}
-        >
-          <Send size={16} />
-          Send
-        </button>
+        {/* Messages */}
+        <div style={{ flex: 1, overflow: "auto", marginBottom: 16 }}>
+          {messages.length === 0 && !showAuth && (
+            <div style={{ textAlign: "center", color: "var(--muted)", marginTop: 100 }}>
+              <Bot size={48} style={{ margin: "0 auto 16px", opacity: 0.3 }} />
+              <p>Start a conversation — messages are streamed in real-time.</p>
+            </div>
+          )}
+          {messages.map((msg, i) => (
+            <div key={i}>
+              {/* ── Tool call cards (above messages) ── */}
+              {msg.role === "assistant" && toolEvents.length > 0 && i === messages.length - 1 && (
+                <div style={{ marginBottom: 8, display: "flex", flexDirection: "column", gap: 4 }}>
+                  {toolEvents.map((evt, j) => {
+                    if (evt.type === "tool_call") {
+                      const Icon = TOOL_ICONS[evt.name] || Bot;
+                      return (
+                        <div key={j} style={{
+                          display: "flex", alignItems: "center", gap: 8,
+                          padding: "6px 12px", borderRadius: 6,
+                          background: "rgba(0,200,150,0.08)", border: "1px solid rgba(0,200,150,0.2)",
+                          fontSize: 13, color: "var(--green)",
+                        }}>
+                          <Icon size={14} />
+                          <span style={{ fontWeight: 500 }}>{evt.name}</span>
+                          <span style={{ color: "var(--muted)", fontSize: 12 }}>
+                            {JSON.stringify(evt.params || {})}
+                          </span>
+                        </div>
+                      );
+                    }
+                    if (evt.type === "tool_result") {
+                      return (
+                        <div key={j} style={{
+                          display: "flex", alignItems: "center", gap: 8,
+                          padding: "6px 12px", borderRadius: 6,
+                          background: evt.success ? "rgba(0,200,150,0.05)" : "rgba(255,80,80,0.08)",
+                          border: `1px solid ${evt.success ? "rgba(0,200,150,0.15)" : "rgba(255,80,80,0.2)"}`,
+                          fontSize: 13, color: evt.success ? "var(--green)" : "#ff5050",
+                        }}>
+                          {evt.success ? <CheckCircle size={14} /> : <XCircle size={14} />}
+                          <span>{evt.success ? "Execution complete" : `Error: ${evt.error || "unknown"}`}</span>
+                          <span style={{ color: "var(--muted)", fontSize: 12, marginLeft: "auto" }}>
+                            {evt.data?.lines ? `${evt.data.lines} lines` : evt.data?.count ? `${evt.data.count} results` : ""}
+                          </span>
+                        </div>
+                      );
+                    }
+                    if (evt.type === "tool_blocked") {
+                      return (
+                        <div key={j} style={{
+                          display: "flex", alignItems: "center", gap: 8,
+                          padding: "6px 12px", borderRadius: 6,
+                          background: "rgba(255,165,0,0.08)", border: "1px solid rgba(255,165,0,0.2)",
+                          fontSize: 13, color: "#ffa500",
+                        }}>
+                          <AlertTriangle size={14} />
+                          <span style={{ fontWeight: 500 }}>{evt.name}</span>
+                          <span style={{ fontSize: 12 }}>Blocked: {evt.reason || "governance policy"}</span>
+                        </div>
+                      );
+                    }
+                    return null;
+                  })}
+                </div>
+              )}
+              <div style={{
+                padding: "12px 16px",
+                marginBottom: 8,
+                borderRadius: 8,
+                background: msg.role === "assistant" ? "var(--surface)" : "transparent",
+                border: msg.role === "assistant" ? "1px solid #333" : "none",
+              }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                  {msg.role === "user" ? (
+                    <User size={16} color="var(--accent)" />
+                  ) : (
+                    <Bot size={16} color="var(--green)" />
+                  )}
+                  <span style={{ fontWeight: 600, fontSize: 13, color: "var(--muted)" }}>
+                    {msg.role === "user" ? "You" : "Assistant"}
+                  </span>
+                </div>
+                <div style={{ fontSize: 14, lineHeight: 1.6, wordBreak: "break-word" }}>
+                  {msg.role === "assistant" ? (
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {msg.content || (loading && i === messages.length - 1 ? "▊" : "")}
+                    </ReactMarkdown>
+                  ) : (
+                    msg.content
+                  )}
+                </div>
+                {loading && i === messages.length - 1 && msg.role === "assistant" && msg.content && (
+                  <span style={{ color: "var(--accent)", fontSize: 12 }}>typing...</span>
+                )}
+              </div>
+            </div>
+          ))}
+          <div ref={chatEndRef} />
+        </div>
+
+        {/* Input */}
+        <div style={{ display: "flex", gap: 10 }}>
+          <textarea
+            ref={inputRef}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                handleSend();
+              }
+            }}
+            placeholder="Type a message... (Enter to send, Shift+Enter for new line)"
+            disabled={loading}
+            rows={2}
+            style={{
+              flex: 1,
+              background: "var(--surface)",
+              color: "var(--text)",
+              border: "1px solid #444",
+              borderRadius: 8,
+              padding: "10px 14px",
+              fontSize: 14,
+              resize: "none",
+              outline: "none",
+            }}
+          />
+          <button
+            onClick={handleSend}
+            disabled={loading || !input.trim()}
+            style={{
+              background: loading ? "#333" : "var(--accent)",
+              color: loading ? "var(--muted)" : "#000",
+              border: "none",
+              borderRadius: 8,
+              padding: "10px 16px",
+              cursor: loading ? "not-allowed" : "pointer",
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              fontWeight: 600,
+              fontSize: 14,
+            }}
+          >
+            <Send size={16} />
+            Send
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -18,6 +18,24 @@ export interface ToolCallEvent {
   id?: string;
 }
 
+// ── Chat History Persistence (v0.3.0) ──
+
+export interface ChatSession {
+  id: string;
+  title: string;
+  messages: ChatMessage[];
+  toolEvents: ToolCallEvent[];
+  createdAt: number;
+  updatedAt: number;
+  provider: string;
+  model: string;
+}
+
+export interface ChatHistoryStore {
+  sessions: ChatSession[];
+  activeSessionId: string | null;
+}
+
 export interface FilterOptions {
   agents: string[];
   models: string[];

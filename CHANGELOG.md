@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.3.0 (2026-07-05) — Chat History Persistence
+
+### Chat History
+- Sessions persisted to localStorage — refresh without losing conversations
+- Collapsible sidebar with session list (sorted by last updated)
+- New Chat button to create fresh sessions
+- Delete individual sessions with confirmation
+- Auto-title generation from first user message
+- Restore last active session on page load
+- Provider & model preserved per-session
+
+### New Files
+- `frontend/lib/storage.ts` — localStorage persistence layer (loadHistory, saveSession, deleteSession, createSession, deriveTitle)
+- `frontend/components/Sidebar.tsx` — collapsible session sidebar with New Chat, switch, delete
+
+### Modified Files
+- `frontend/lib/types.ts` — added `ChatSession`, `ChatHistoryStore` interfaces
+- `frontend/app/page.tsx` — integrated session history with auto-save, session switch/create/delete callbacks, sidebar layout
+
 ## v0.2.1 (2026-07-05) — Fixes + Authentication
 
 ### Bug Fixes
