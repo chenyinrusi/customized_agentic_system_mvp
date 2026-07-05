@@ -19,9 +19,9 @@
 
 ## 已知技术债务
 
-- `backend/config.py` 使用 Pydantic V2 已废弃的 `class Config` 语法，未来需迁移到 `model_config`
-- `src/llm/factory.py` 中 `_read_dotenv` 手动解析 .env，可通过 python-dotenv 简化
-- 前端 SSE 解析采用逐行 `JSON.parse`，对标准 EventSource 格式兼容性不完善
+- [x] `backend/config.py` 使用 Pydantic V2 已废弃的 `class Config` 语法 → 已迁移到 `model_config`
+- [x] `src/llm/factory.py` 中 `_read_dotenv` 手动解析 .env → 已用 `load_dotenv()` 替换
+- [x] 前端 SSE 解析采用逐行 `JSON.parse` → 已改为标准 EventSource 格式解析
 
 ---
 

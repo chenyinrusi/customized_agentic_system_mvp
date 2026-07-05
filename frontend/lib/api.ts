@@ -84,20 +84,39 @@ export async function* streamChat(
     const { done, value } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split("\n");
-    buffer = lines.pop() || "";
 
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      try {
-        const json = JSON.parse(line);
-        const data = JSON.parse(json.data);
-        if (json.event === "text" || json.event === "done" || json.event === "error") {
-          yield { type: json.event, content: data.content || data.error || "" };
-        } else if (json.event === "tool_call" || json.event === "tool_result" || json.event === "tool_blocked" || json.event === "tool_requires_approval") {
-          yield { type: json.event, content: data.name || "", data };
+    // Split by double newline (SSE event boundary)
+    const parts = buffer.split("\n\n");
+    buffer = parts.pop() || "";
+
+    for (const part of parts) {
+      if (!part.trim()) continue;
+      const lines = part.split("\n");
+      let eventType = "";
+      let dataStr = "";
+
+      for (const line of lines) {
+        if (line.startsWith("event: ")) {
+          eventType = line.slice(7).trim();
+        } else if (line.startsWith("data: ")) {
+          dataStr = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          dataStr = line.slice(5).trim();
         }
-      } catch { /* skip partial */ }
+      }
+
+      if (!eventType || !dataStr) continue;
+
+      try {
+        const data = JSON.parse(dataStr);
+        if (eventType === "text" || eventType === "done" || eventType === "error") {
+          yield { type: eventType, content: data.content || data.error || "" };
+        } else if (eventType === "tool_call" || eventType === "tool_result" || eventType === "tool_blocked" || eventType === "tool_requires_approval") {
+          yield { type: eventType, content: data.name || "", data };
+        }
+      } catch {
+        /* skip malformed data */
+      }
     }
   }
 }

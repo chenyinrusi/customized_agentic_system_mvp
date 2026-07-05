@@ -1,6 +1,6 @@
 """Backend config — single source from .env"""
 from __future__ import annotations
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -25,9 +25,7 @@ class Settings(BaseSettings):
     tool_max_rounds: int = 5
     tool_write_mode: str = "block"   # "off" | "block" | "approval" | "on"
 
-    class Config:
-        env_file = ".env"
-        extra = "allow"
+    model_config = SettingsConfigDict(env_file=".env", extra="allow")
 
 
 settings = Settings()
