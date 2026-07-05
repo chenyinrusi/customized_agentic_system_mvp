@@ -69,6 +69,9 @@ export default function ChatPage() {
   activeSessionIdRef.current = activeSessionId;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const pendingApprovalsRef = useRef(pendingApprovals);
+  pendingApprovalsRef.current = pendingApprovals;
+  const processingIdsRef = useRef<Set<string>>(new Set());
 
   // ── Fetch providers: pass stored apiKeys for dynamic detection ──
   const tryFetchProviders = () => {
@@ -282,11 +285,18 @@ export default function ChatPage() {
 
   // ── Approve a pending tool ──
   const handleApproveTool = async (toolCallId: string) => {
+    // Guard: skip if already processing or not in pending list
+    if (processingIdsRef.current.has(toolCallId)) return;
+    const found = pendingApprovalsRef.current.find((p) => p.id === toolCallId);
+    if (!found) return;
+
+    processingIdsRef.current.add(toolCallId);
+    setPendingApprovals((prev) => prev.filter((p) => p.id !== toolCallId));
+
     try {
       const result = await approveTool(toolCallId, true);
-      setPendingApprovals((prev) => prev.filter((p) => p.id !== toolCallId));
       // If approved and successful, refresh messages to show the tool action
-      if (result.success) {
+      if (result?.success) {
         // Add a system-style message showing the tool was approved and executed
         const toolMsg: ChatMessage = {
           role: "assistant",
@@ -298,7 +308,7 @@ export default function ChatPage() {
         ...prev,
         {
           type: "tool_result",
-          name: result.tool,
+          name: result.tool || found.name || "",
           success: result.success,
           data: result.data,
           error: result.error,
@@ -307,25 +317,36 @@ export default function ChatPage() {
       ]);
     } catch (e: any) {
       console.error("Approval failed:", e);
+    } finally {
+      processingIdsRef.current.delete(toolCallId);
     }
   };
 
   // ── Reject a pending tool ──
   const handleRejectTool = async (toolCallId: string) => {
+    // Guard: skip if already processing or not in pending list
+    if (processingIdsRef.current.has(toolCallId)) return;
+    const found = pendingApprovalsRef.current.find((p) => p.id === toolCallId);
+    if (!found) return;
+
+    processingIdsRef.current.add(toolCallId);
+    setPendingApprovals((prev) => prev.filter((p) => p.id !== toolCallId));
+
     try {
       await approveTool(toolCallId, false);
-      setPendingApprovals((prev) => prev.filter((p) => p.id !== toolCallId));
       setToolEvents((prev) => [
         ...prev,
         {
           type: "tool_blocked",
-          name: "",
+          name: found.name || "",
           reason: "User rejected the tool call",
           id: toolCallId,
         },
       ]);
     } catch (e: any) {
       console.error("Rejection failed:", e);
+    } finally {
+      processingIdsRef.current.delete(toolCallId);
     }
   };
 
