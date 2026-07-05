@@ -484,8 +484,6 @@ async def chat_stream(req: ChatRequest):
                             tool_call_id=tc_id,
                         ))
 
-                    # Clear tools after first round — don't re-trigger
-                    tools_defs = None
                     continue
 
                 # ── No tool calls in tools mode — stream the text ──
