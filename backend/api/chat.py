@@ -133,7 +133,9 @@ def _build_messages(req: ChatRequest) -> list[Message]:
         flat.append(Message(
             role=Role(role_val),
             content=h.get("content", ""),
+            reasoning_content=h.get("reasoning_content"),
             tool_call_id=h.get("tool_call_id"),
+            tool_calls=h.get("tool_calls"),
             name=h.get("name"),
         ))
     flat.append(Message.user(req.message))
