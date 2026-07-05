@@ -76,7 +76,7 @@ export default function ChatPage() {
   // ── Fetch providers: pass stored apiKeys for dynamic detection ──
   const tryFetchProviders = () => {
     const keys = loadApiKeys();
-    fetchProviders(keys)
+    fetchProviders(keys as unknown as Record<string, string>)
       .then(setProviders)
       .catch((e) => {
         if (e instanceof AuthError) setShowAuth(true);

@@ -1,5 +1,4 @@
 """Tests for governance/gate.py — RBAC, rate limiting, injection scan."""
-import time
 import pytest
 from src.governance.gate import GovernanceGate, GateResult
 

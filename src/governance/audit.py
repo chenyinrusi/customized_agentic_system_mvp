@@ -66,7 +66,7 @@ class AuditLogger:
             line = json.dumps(event.to_dict(), ensure_ascii=False)
             with open(self._log_path, "a", encoding="utf-8") as f:
                 f.write(line + "\n")
-        except Exception as e:
+        except Exception:
             # Silently handle file write failures
             pass
 

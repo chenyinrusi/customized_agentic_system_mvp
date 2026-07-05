@@ -1,6 +1,5 @@
 """Tests for tools/file_tools.py — ReadFileTool, ListDirTool, SearchContentTool."""
 import pytest
-from pathlib import Path
 from src.tools.file_tools import ReadFileTool, ListDirTool, SearchContentTool
 
 

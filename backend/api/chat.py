@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import time
 import uuid
+from typing import Callable
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, field_validator
 from sse_starlette.sse import EventSourceResponse
@@ -209,7 +210,7 @@ _PROVIDER_CONFIGS: dict[str, dict] = {
 
 # Model filters: keep only chat-capable models from the API response.
 # Each filter receives an openai.Model object (with .id, .object etc.)
-_MODEL_FILTERS: dict[str, object] = {
+_MODEL_FILTERS: dict[str, Callable] = {
     "deepseek": lambda m: m.id.startswith("deepseek") and "embed" not in m.id,
     "openai":   lambda m: any(kw in m.id for kw in ["gpt", "o1", "o3"]) and "instruct" not in m.id and "realtime" not in m.id,
     "gemini":   lambda m: m.id.startswith("gemini"),
@@ -345,10 +346,10 @@ async def chat_stream(req: ChatRequest):
                         # In 'on' mode, moderate/dangerous tools bypass governance
                         if _should_skip_governance(tool.risk_level):
                             # Still check if the path is outside workspace (needed for allow_outside)
-                            _outside = _get_active_trusted_paths() and any(
+                            _outside = bool(_get_active_trusted_paths() and any(
                                 isinstance(v, str) and v and (v[0] == "/" or (len(v) >= 2 and v[1] == ":"))
                                 for k, v in params.items() if k in {"path", "pattern", "include", "old_string", "new_string"}
-                            )
+                            ))
                             result = GateResult(allowed=True, requires_approval=False, reason="", path_traversal=_outside)
                         else:
                             result = gate.check(
@@ -405,7 +406,7 @@ async def chat_stream(req: ChatRequest):
                                 "risk_level": tool.risk_level,
                                 "path_traversal": result.path_traversal,
                                 "reason": result.reason,
-                                "policy": f"Path traversal detected — needs approval to access outside workspace" if result.path_traversal else f"Write tools require approval (current mode: {settings.tool_write_mode})",
+                                "policy": "Path traversal detected — needs approval to access outside workspace" if result.path_traversal else f"Write tools require approval (current mode: {settings.tool_write_mode})",
                             })
                             # Add assistant tool_call message so LLM knows the call was made
                             asst_tc = {

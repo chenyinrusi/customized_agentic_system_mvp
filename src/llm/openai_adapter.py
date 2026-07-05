@@ -1,16 +1,16 @@
 """OpenAI adapter."""
 import time
-from typing import Any, AsyncIterator, Optional
+from typing import AsyncIterator
 
 from openai import AsyncOpenAI, APIStatusError
-from .base import BaseLLM, LLMProvider, LLMResponse, Message, ToolDefinition
+from .base import BaseLLM, LLMProvider, LLMResponse
 
 
 class OpenAIAdapter(BaseLLM):
     provider = LLMProvider.OPENAI
 
     def __init__(self, model="gpt-4o", api_key=None, thinking=None, stats_tracker=None):
-        super().__init__(model=model, api_key=api_key, stats_tracker=stats_tracker)
+        super().__init__(model=model, api_key=api_key, stats_tracker=stats_tracker, thinking=thinking)
         self._client = AsyncOpenAI(api_key=api_key)
 
     async def chat(self, messages, tools=None, temperature=0.7, max_tokens=4096) -> LLMResponse:

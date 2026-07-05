@@ -1,18 +1,17 @@
 """DeepSeek adapter — OpenAI-compatible with thinking-token support."""
 import time
-from typing import Any, AsyncIterator, Optional
+from typing import AsyncIterator
 
 from openai import AsyncOpenAI, APIStatusError
-from .base import BaseLLM, LLMProvider, LLMResponse, Message, ToolDefinition
+from .base import BaseLLM, LLMProvider, LLMResponse
 
 
 class DeepSeekAdapter(BaseLLM):
     provider = LLMProvider.DEEPSEEK
 
     def __init__(self, model="deepseek-v4-flash", api_key=None, thinking=None, stats_tracker=None):
-        super().__init__(model=model, api_key=api_key, stats_tracker=stats_tracker)
+        super().__init__(model=model, api_key=api_key, stats_tracker=stats_tracker, thinking=thinking)
         self._client = AsyncOpenAI(api_key=api_key, base_url="https://api.deepseek.com")
-        self._thinking = thinking
 
     async def chat(self, messages, tools=None, temperature=0.7, max_tokens=4096) -> LLMResponse:
         t0 = time.monotonic()

@@ -9,7 +9,6 @@ if str(_project_root) not in sys.path:
 
 import pytest
 import tempfile
-import os
 
 
 @pytest.fixture

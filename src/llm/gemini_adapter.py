@@ -1,16 +1,16 @@
 """Gemini adapter — OpenAI-compatible via Google's OpenAI endpoint."""
 import time
-from typing import Any, AsyncIterator, Optional
+from typing import AsyncIterator
 
 from openai import AsyncOpenAI, APIStatusError
-from .base import BaseLLM, LLMProvider, LLMResponse, Message, ToolDefinition
+from .base import BaseLLM, LLMProvider, LLMResponse
 
 
 class GeminiAdapter(BaseLLM):
     provider = LLMProvider.GEMINI
 
     def __init__(self, model="gemini-2.5-flash", api_key=None, thinking=None, stats_tracker=None):
-        super().__init__(model=model, api_key=api_key, stats_tracker=stats_tracker)
+        super().__init__(model=model, api_key=api_key, stats_tracker=stats_tracker, thinking=thinking)
         self._client = AsyncOpenAI(
             api_key=api_key,
             base_url="https://generativelanguage.googleapis.com/v1beta/openai/",

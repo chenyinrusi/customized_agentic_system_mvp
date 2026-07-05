@@ -4,9 +4,9 @@ from __future__ import annotations
 import re
 import time
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 
 @dataclass
@@ -159,7 +159,7 @@ class GovernanceGate:
 
         # 4. Path traversal scan → requires_approval (not block)
         #    Trusted paths bypass path_traversal checks entirely
-        has_trusted_path = trusted_paths and _any_path_in_params_trusted(params, trusted_paths)
+        has_trusted_path = bool(trusted_paths and _any_path_in_params_trusted(params, trusted_paths))
         if not has_trusted_path and self._enable_injection_scan and self._path_traversal_as_approval:
             for key, value in params.items():
                 if isinstance(value, str) and key in _PATH_KEYS:

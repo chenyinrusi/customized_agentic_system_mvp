@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
 
 from .base import BaseTool, ToolResult
 from .path_utils import resolve_path as _resolve_path, is_outside_workspace as _is_outside_workspace
@@ -34,7 +33,7 @@ class ReadFileTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(self, path: str, max_lines: int = 200, _allow_outside: bool = False) -> ToolResult:
+    async def execute(self, path: str, max_lines: int = 200, _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]
         if max_lines < 0:
             return ToolResult(success=False, error="max_lines must be non-negative")
         try:
@@ -93,7 +92,7 @@ class ListDirTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(self, path: str = ".", _allow_outside: bool = False) -> ToolResult:
+    async def execute(self, path: str = ".", _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]
         try:
             resolved = _resolve_path(path, self.workspace, allow_outside=_allow_outside)
             if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
@@ -158,7 +157,7 @@ class SearchContentTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(self, pattern: str, path: str = ".", include: str = "", max_results: int = 50, _allow_outside: bool = False) -> ToolResult:
+    async def execute(self, pattern: str, path: str = ".", include: str = "", max_results: int = 50, _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]
         import re
 
         try:

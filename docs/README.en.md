@@ -263,5 +263,5 @@ This builds and launches both backend (:8020) and frontend (:3000).
 ## Links
 
 - [Roadmap](ROADMAP.en.md)
-- [Changelog](CHANGELOG.md)
+- [Changelog](../CHANGELOG.md)
 - [Security Policy](SECURITY.en.md)

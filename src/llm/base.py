@@ -3,9 +3,9 @@ import json as _json
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, AsyncIterator, Optional
+from typing import Any, AsyncIterator, Optional, Sequence
 
-from src.core.message import Message, Role
+from src.core.message import Message
 
 
 class LLMProvider(str, Enum):
@@ -35,20 +35,21 @@ class ToolDefinition:
 class BaseLLM(ABC):
     provider: LLMProvider
 
-    def __init__(self, model: str, api_key: Optional[str] = None, stats_tracker: Any = None):
+    def __init__(self, model: str, api_key: Optional[str] = None, stats_tracker: Any = None, thinking: Any = None):
         self.model = model
         self.api_key = api_key
         self._stats_tracker = stats_tracker
+        self._thinking = thinking
 
     # ── Abstract interface ──
 
     @abstractmethod
-    async def chat(self, messages: list[Message], tools: Optional[list[ToolDefinition]] = None,
+    async def chat(self, messages: list[Message], tools: Optional[Sequence[ToolDefinition | dict]] = None,
                    temperature: float = 0.7, max_tokens: int = 4096) -> LLMResponse: ...
 
     @abstractmethod
-    async def stream_chat(self, messages: list[Message], tools: Optional[list[ToolDefinition]] = None,
-                          temperature: float = 0.7, max_tokens: int = 4096) -> AsyncIterator[str]: ...
+    def stream_chat(self, messages: list[Message], tools: Optional[Sequence[ToolDefinition | dict]] = None,
+                    temperature: float = 0.7, max_tokens: int = 4096) -> AsyncIterator[str]: ...
 
     @abstractmethod
     def supports_tools(self) -> bool: ...
@@ -61,7 +62,7 @@ class BaseLLM(ABC):
         return [m.to_dict() for m in messages]
 
     @staticmethod
-    def _format_tools(tools: list[ToolDefinition]) -> list[dict]:
+    def _format_tools(tools: list[ToolDefinition | dict]) -> list[dict]:
         """Convert ToolDefinition list to API-compatible format.
 
         Accepts both ToolDefinition objects and raw dicts (backwards compat).

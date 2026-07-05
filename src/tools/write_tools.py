@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
 
 from .base import BaseTool, ToolResult
 from .path_utils import resolve_path as _resolve_path, is_outside_workspace as _is_outside_workspace
@@ -34,7 +33,7 @@ class WriteFileTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(self, path: str, content: str = "", _allow_outside: bool = False) -> ToolResult:
+    async def execute(self, path: str, content: str = "", _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]
         try:
             resolved = _resolve_path(path, self.workspace, allow_outside=_allow_outside)
             if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
@@ -96,7 +95,7 @@ class EditFileTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(
+    async def execute(  # type: ignore[override]
         self,
         path: str,
         old_string: str,
@@ -184,7 +183,7 @@ class DeleteFileTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(self, path: str, _allow_outside: bool = False) -> ToolResult:
+    async def execute(self, path: str, _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]
         try:
             resolved = _resolve_path(path, self.workspace, allow_outside=_allow_outside)
             if not _allow_outside and _is_outside_workspace(resolved, self.workspace):

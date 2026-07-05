@@ -48,7 +48,7 @@ class GitStatusTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(self, path: str = ".", _allow_outside: bool = False) -> ToolResult:
+    async def execute(self, path: str = ".", _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]
         try:
             resolved = _resolve_path(path, self.workspace, allow_outside=_allow_outside)
             if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
@@ -63,7 +63,7 @@ class GitStatusTool(BaseTool):
         if rc != 0:
             return ToolResult(success=False, error=stderr.strip() or "Git status failed")
 
-        lines = [l for l in stdout.splitlines() if l.strip()]
+        lines = [line for line in stdout.splitlines() if line.strip()]
         return ToolResult(success=True, data={"status": lines, "count": len(lines)})
 
 
@@ -93,7 +93,7 @@ class GitLogTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(self, count: int = 10, path: str = ".", _allow_outside: bool = False) -> ToolResult:
+    async def execute(self, count: int = 10, path: str = ".", _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]
         if count <= 0:
             return ToolResult(success=False, error="count must be positive")
         try:
@@ -113,7 +113,7 @@ class GitLogTool(BaseTool):
         if rc != 0:
             return ToolResult(success=False, error=stderr.strip() or "Git log failed")
 
-        commits = [l.strip() for l in stdout.splitlines() if l.strip()]
+        commits = [line.strip() for line in stdout.splitlines() if line.strip()]
         return ToolResult(success=True, data={"commits": commits, "count": len(commits)})
 
 
@@ -143,7 +143,7 @@ class GitDiffTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(self, path: str = ".", stat: bool = True, _allow_outside: bool = False) -> ToolResult:
+    async def execute(self, path: str = ".", stat: bool = True, _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]
         try:
             resolved = _resolve_path(path, self.workspace, allow_outside=_allow_outside)
             if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
@@ -161,7 +161,7 @@ class GitDiffTool(BaseTool):
         if rc != 0:
             return ToolResult(success=False, error=stderr.strip() or "Git diff failed")
 
-        lines = [l for l in stdout.splitlines() if l.strip()]
+        lines = [line for line in stdout.splitlines() if line.strip()]
         return ToolResult(success=True, data={"diff": lines, "count": len(lines)})
 
 
@@ -186,7 +186,7 @@ class GitBranchTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(self, path: str = ".", _allow_outside: bool = False) -> ToolResult:
+    async def execute(self, path: str = ".", _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]
         try:
             resolved = _resolve_path(path, self.workspace, allow_outside=_allow_outside)
             if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
