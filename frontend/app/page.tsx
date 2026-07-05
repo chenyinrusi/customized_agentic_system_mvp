@@ -295,15 +295,7 @@ export default function ChatPage() {
 
     try {
       const result = await approveTool(toolCallId, true);
-      // If approved and successful, refresh messages to show the tool action
-      if (result?.success) {
-        // Add a system-style message showing the tool was approved and executed
-        const toolMsg: ChatMessage = {
-          role: "assistant",
-          content: `\`\n✅ ${result.tool} approved and executed.\n\`\n`,
-        };
-        setMessages((prev) => [...prev, toolMsg]);
-      }
+
       setToolEvents((prev) => [
         ...prev,
         {
@@ -315,11 +307,101 @@ export default function ChatPage() {
           id: toolCallId,
         },
       ]);
+
+      if (result?.success) {
+        await continueAfterApproval(found, result);
+      }
     } catch (e: any) {
       console.error("Approval failed:", e);
     } finally {
       processingIdsRef.current.delete(toolCallId);
     }
+  };
+
+  // ── Continue conversation after tool approval ──
+  const continueAfterApproval = async (pending: ToolCallEvent, result: any) => {
+    if (loading) return;
+    setLoading(true);
+
+    // Build history: replace placeholder "pending_approval" with actual tool result
+    const currentMsgs = messagesRef.current;
+    const history: Array<{ role: string; content: string }> = [];
+    let replaced = false;
+
+    for (const msg of currentMsgs) {
+      if (msg.role === "tool" && msg.content.includes("pending_approval")) {
+        const realContent = result.data
+          ? (typeof result.data === "string" ? result.data : JSON.stringify(result.data))
+          : (result.success ? "executed successfully" : `error: ${result.error || "unknown"}`);
+        history.push({ role: "tool", content: realContent });
+        replaced = true;
+      } else {
+        history.push({ role: msg.role, content: msg.content });
+      }
+    }
+
+    if (!replaced) {
+      setLoading(false);
+      return;
+    }
+
+    // Start a new SSE stream so the LLM sees the real tool result and continues
+    const asstMsg: ChatMessage = { role: "assistant", content: "" };
+    setMessages((prev) => [...prev, asstMsg]);
+
+    try {
+      const gen = streamChat(
+        "The tool has been approved and executed. Continue with the original request based on the result above.",
+        providerRef.current,
+        modelRef.current,
+        settingsRef.current.systemPrompt,
+        history,
+        settingsRef.current.temperature,
+        settingsRef.current.maxTokens,
+        apiKeys,
+      );
+
+      for await (const chunk of gen) {
+        if (chunk.type === "text") {
+          setMessages((prev) => {
+            const updated = [...prev];
+            updated[updated.length - 1] = {
+              ...updated[updated.length - 1],
+              content: updated[updated.length - 1].content + chunk.content,
+            };
+            return updated;
+          });
+        } else if (chunk.type === "error") {
+          setMessages((prev) => {
+            const updated = [...prev];
+            updated[updated.length - 1] = {
+              ...updated[updated.length - 1],
+              content: `Error: ${chunk.content}`,
+            };
+            return updated;
+          });
+        } else if (chunk.type === "tool_call" || chunk.type === "tool_result" || chunk.type === "tool_blocked" || chunk.type === "tool_requires_approval") {
+          const evt: ToolCallEvent = { type: chunk.type as any, name: chunk.content, ...(chunk.data || {}) };
+          setToolEvents((prev) => [...prev, evt]);
+          if (chunk.type === "tool_requires_approval") {
+            setPendingApprovals((prev) => [...prev, evt]);
+          }
+        }
+      }
+    } catch (e: any) {
+      console.error("Continuation failed:", e);
+      setMessages((prev) => {
+        const updated = [...prev];
+        updated[updated.length - 1] = {
+          ...updated[updated.length - 1],
+          content: `Continuation error: ${e.message || "Connection failed"}`,
+        };
+        return updated;
+      });
+    }
+
+    setLoading(false);
+    setTimeout(() => persistCurrentSession(), 0);
   };
 
   // ── Reject a pending tool ──
@@ -491,6 +573,13 @@ export default function ChatPage() {
               {msg.role === "assistant" && toolEvents.length > 0 && i === messages.length - 1 && (
                 <div style={{ marginBottom: 8, display: "flex", flexDirection: "column", gap: 4 }}>
                   {toolEvents.map((evt, j) => {
+                    // Hide resolved approval cards (matching tool_result or tool_blocked exists)
+                    if (evt.type === "tool_requires_approval" && evt.id) {
+                      const resolved = toolEvents.some(
+                        (e) => (e.type === "tool_result" || e.type === "tool_blocked") && e.id === evt.id
+                      );
+                      if (resolved) return null;
+                    }
                     if (evt.type === "tool_call") {
                       const Icon = TOOL_ICONS[evt.name] || Bot;
                       return (
