@@ -17,6 +17,13 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_file: str = "logs/agent.log"
 
+    # ── Governance & tools (MVP Phase 2) ──
+    tool_enabled: bool = True
+    governance_rbac: bool = True
+    governance_rate_limit: int = 10
+    governance_require_approval: bool = False
+    tool_max_rounds: int = 5
+
     class Config:
         env_file = ".env"
         extra = "allow"

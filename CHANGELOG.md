@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.2.0 (2026-07-05) — Governance + Tool Calling
+
+### Tools (MVP Phase 2)
+- 7 read-only tools: `read_file`, `list_dir`, `search_content`, `git_status`, `git_diff`, `git_log`, `git_branch`
+- `src/tools/` package: `BaseTool`, `ToolResult`, `ToolRegistry`
+- Path safety: absolute paths and `..` traversal rejected with `POLICY_BLOCK`
+
+### Governance
+- `GovernanceGate`: RBAC (3 roles: user/developer/admin), rate limiting (10 calls/min), injection scan
+- `AuditLogger`: in-memory buffer + JSONL persistence (`logs/audit.jsonl`)
+- Configurable via `backend/config.py`: `tool_enabled`, `governance_rbac`, `governance_rate_limit`
+
+### Chat — Tool Calling Loop
+- LLM returns `tool_calls` → governance gate checks → execute tool → audit log
+- Tool results fed back to LLM for follow-up text generation
+- SSE events: `tool_call`, `tool_result`, `tool_blocked`
+
+### Frontend — Tool Call Status Cards
+- Inline tool call cards with green/red/orange status indicators
+- Per-tool icons (File, Folder, Search, Git)
+- Streaming SSE event handling for tool events
+
+### Adapters
+- DeepSeek and OpenAI adapters parse `tool_calls` from API responses
+- Tools accepted in both `ToolDefinition` and raw dict formats
+
 ## v0.1.0 (2026-07-05)
 
 Initial MVP release — Chat + Stats.

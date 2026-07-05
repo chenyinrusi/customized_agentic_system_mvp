@@ -5,6 +5,19 @@ export interface ChatMessage {
   content: string;
 }
 
+// ── Tool Call Events (MVP Phase 2) ──
+
+export interface ToolCallEvent {
+  type: "tool_call" | "tool_result" | "tool_blocked";
+  name: string;
+  params?: Record<string, any>;
+  data?: any;
+  error?: string;
+  reason?: string;
+  success?: boolean;
+  id?: string;
+}
+
 export interface FilterOptions {
   agents: string[];
   models: string[];

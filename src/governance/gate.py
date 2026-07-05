@@ -1,0 +1,118 @@
+"""Governance Gate — RBAC + rate limiting + injection scan + approval gate."""
+from __future__ import annotations
+
+import re
+import time
+from collections import defaultdict
+from dataclasses import dataclass, field
+from typing import Any, Optional
+
+
+@dataclass
+class GateResult:
+    """Result of a governance gate check."""
+    allowed: bool
+    reason: str = ""
+    requires_approval: bool = False
+
+    def to_dict(self) -> dict:
+        return {
+            "allowed": self.allowed,
+            "reason": self.reason,
+            "requires_approval": self.requires_approval,
+        }
+
+
+# ── RBAC permissions matrix ──
+# HARDCODED_MARKER: MVP Phase 2 — 3 roles, tool risk-level based access
+_ROLE_PERMISSIONS: dict[str, list[str]] = {
+    "user": ["safe"],                          # user can only call safe tools
+    "developer": ["safe", "moderate"],          # developer can call safe + moderate
+    "admin": ["safe", "moderate", "dangerous"], # admin can call everything
+}
+
+# ── Injection scan patterns ──
+# HARDCODED_MARKER: MVP Phase 2 injection scan — tune false-positive rate
+_INJECTION_PATTERNS: list[re.Pattern] = [
+    re.compile(r";\s*(rm|del|shutdown|format|mkfs)", re.I),
+    re.compile(r"\|\s*(rm|del|shutdown)", re.I),
+    re.compile(r"\$\(.*\)"),                # shell substitution
+    re.compile(r"\.\.(\\|/)"),              # path traversal
+]
+
+
+class GovernanceGate:
+    """Tool call governance gate — RBAC + rate limiting + injection scan + approval gate.
+
+    Every tool call passes through ``check()`` which returns a ``GateResult``.
+    If ``allowed==False`` the call is rejected with a ``reason``.
+    """
+
+    def __init__(
+        self,
+        rate_limit_per_minute: int = 10,
+        enable_injection_scan: bool = True,
+    ):
+        self._rate_limit_per_minute = rate_limit_per_minute
+        self._enable_injection_scan = enable_injection_scan
+        # Sliding window: {role: [(timestamp, tool_name), ...]}
+        self._call_log: dict[str, list[tuple[float, str]]] = defaultdict(list)
+
+    def check(
+        self,
+        tool_name: str,
+        params: dict[str, Any],
+        risk_level: str = "safe",
+        caller_role: str = "user",
+    ) -> GateResult:
+        """Run all governance checks. Order matters — cheapest checks first."""
+
+        # 1. RBAC: does this role have permission for this risk level?
+        allowed_levels = _ROLE_PERMISSIONS.get(caller_role, ["safe"])
+        if risk_level not in allowed_levels:
+            return GateResult(
+                allowed=False,
+                reason=f"RBAC_DENY: role '{caller_role}' cannot call '{risk_level}' tools",
+            )
+
+        # 2. Rate limit: sliding window per role
+        now = time.monotonic()
+        window_start = now - 60.0
+        recent = self._call_log.get(caller_role, [])
+        # Keep only calls within the window
+        self._call_log[caller_role] = [(ts, n) for ts, n in recent if ts > window_start]
+
+        role_calls_this_minute = len(self._call_log[caller_role])
+        if role_calls_this_minute >= self._rate_limit_per_minute:
+            return GateResult(
+                allowed=False,
+                reason=f"RATE_LIMIT: role '{caller_role}' exceeded {self._rate_limit_per_minute} calls/min",
+            )
+
+        # 3. Injection scan (if enabled)
+        if self._enable_injection_scan:
+            for key, value in params.items():
+                if isinstance(value, str):
+                    for pattern in _INJECTION_PATTERNS:
+                        if pattern.search(value):
+                            return GateResult(
+                                allowed=False,
+                                reason=f"INJECTION_DETECTED: parameter '{key}' contains dangerous pattern: {pattern.pattern[:60]}",
+                            )
+
+        # 4. Approval gate — safe tools don't need approval
+        #    moderate/dangerous tools would require approval in production
+        #    For MVP, only safe tools are available, so no approval needed.
+        requires_approval = risk_level in ("moderate", "dangerous")
+
+        # Record the call for rate limiting
+        self._call_log[caller_role].append((now, tool_name))
+
+        return GateResult(allowed=True, requires_approval=requires_approval)
+
+    def get_rate_limit_remaining(self, caller_role: str = "user") -> int:
+        """Return how many calls this role can still make this minute."""
+        now = time.monotonic()
+        window_start = now - 60.0
+        recent = [(ts, n) for ts, n in self._call_log.get(caller_role, []) if ts > window_start]
+        return max(0, self._rate_limit_per_minute - len(recent))

@@ -25,7 +25,7 @@ export async function* streamChat(
   model = "",
   systemPrompt = "You are a helpful AI assistant. Respond in the same language as the user.",
   history: Array<{ role: string; content: string }> = [],
-): AsyncGenerator<{ type: "text" | "done" | "error"; content: string }> {
+): AsyncGenerator<{ type: "text" | "done" | "error" | "tool_call" | "tool_result" | "tool_blocked"; content: string; data?: any }> {
   const res = await fetch(`${API_BASE}/chat/stream`, {
     method: "POST",
     headers: headers(),
@@ -49,9 +49,11 @@ export async function* streamChat(
       if (!line.trim()) continue;
       try {
         const json = JSON.parse(line);
+        const data = JSON.parse(json.data);
         if (json.event === "text" || json.event === "done" || json.event === "error") {
-          const data = JSON.parse(json.data);
           yield { type: json.event, content: data.content || data.error || "" };
+        } else if (json.event === "tool_call" || json.event === "tool_result" || json.event === "tool_blocked") {
+          yield { type: json.event, content: data.name || "", data };
         }
       } catch { /* skip partial */ }
     }

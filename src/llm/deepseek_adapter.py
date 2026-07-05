@@ -19,7 +19,7 @@ class DeepSeekAdapter(BaseLLM):
         formatted = self._format_messages(messages)
         kwargs = dict(model=self.model, messages=formatted, temperature=temperature, max_tokens=max_tokens)
         if tools and self.supports_tools():
-            kwargs["tools"] = [self._format_tool(t) for t in tools]
+            kwargs["tools"] = [t if isinstance(t, dict) else self._format_tool(t) for t in tools]
         if self._thinking:
             kwargs["extra_body"] = {"thinking": self._thinking}
 
@@ -30,9 +30,27 @@ class DeepSeekAdapter(BaseLLM):
 
         choice = resp.choices[0]
         reasoning = getattr(choice.message, "reasoning_content", None) if hasattr(choice.message, "reasoning_content") else None
+
+        # Parse tool_calls from response
+        tool_calls = None
+        if getattr(choice.message, "tool_calls", None):
+            tool_calls = []
+            for tc in choice.message.tool_calls:
+                import json as _json
+                try:
+                    args = _json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else tc.function.arguments
+                except (_json.JSONDecodeError, TypeError):
+                    args = {"_raw": tc.function.arguments}
+                tool_calls.append({
+                    "id": tc.id,
+                    "type": "function",
+                    "function": {"name": tc.function.name, "arguments": args},
+                })
+
         result = LLMResponse(
             content=choice.message.content or "",
             reasoning_content=reasoning,
+            tool_calls=tool_calls,
             finish_reason=choice.finish_reason or "stop",
             usage={"prompt": resp.usage.prompt_tokens, "completion": resp.usage.completion_tokens} if resp.usage else {},
         )

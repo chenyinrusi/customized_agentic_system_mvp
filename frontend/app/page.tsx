@@ -1,10 +1,20 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
-import { Send, Bot, User } from "lucide-react";
+import { Send, Bot, User, FileText, FolderOpen, Search, GitBranch, AlertTriangle, CheckCircle, XCircle } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { streamChat, fetchProviders } from "@/lib/api";
-import type { ChatMessage } from "@/lib/types";
+import type { ChatMessage, ToolCallEvent } from "@/lib/types";
+
+const TOOL_ICONS: Record<string, any> = {
+  read_file: FileText,
+  list_dir: FolderOpen,
+  search_content: Search,
+  git_status: GitBranch,
+  git_log: GitBranch,
+  git_diff: GitBranch,
+  git_branch: GitBranch,
+};
 
 export default function ChatPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -13,6 +23,7 @@ export default function ChatPage() {
   const [provider, setProvider] = useState("deepseek");
   const [model, setModel] = useState("");
   const [providers, setProviders] = useState<Record<string, any>>({});
+  const [toolEvents, setToolEvents] = useState<ToolCallEvent[]>([]);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -32,6 +43,7 @@ export default function ChatPage() {
     setMessages((prev) => [...prev, userMsg]);
     setInput("");
     setLoading(true);
+    setToolEvents([]);
 
     const assistantMsg: ChatMessage = { role: "assistant", content: "" };
     setMessages((prev) => [...prev, assistantMsg]);
@@ -63,6 +75,8 @@ export default function ChatPage() {
             };
             return updated;
           });
+        } else if (chunk.type === "tool_call" || chunk.type === "tool_result" || chunk.type === "tool_blocked") {
+          setToolEvents((prev) => [...prev, { type: chunk.type, name: chunk.content, ...(chunk.data || {}) }]);
         }
       }
     } catch (e: any) {
@@ -121,38 +135,93 @@ export default function ChatPage() {
           </div>
         )}
         {messages.map((msg, i) => (
-          <div
-            key={i}
-            style={{
+          <div key={i}>
+            {/* ── Tool call cards (above messages) ── */}
+            {msg.role === "assistant" && toolEvents.length > 0 && i === messages.length - 1 && (
+              <div style={{ marginBottom: 8, display: "flex", flexDirection: "column", gap: 4 }}>
+                {toolEvents.map((evt, j) => {
+                  if (evt.type === "tool_call") {
+                    const Icon = TOOL_ICONS[evt.name] || Bot;
+                    return (
+                      <div key={j} style={{
+                        display: "flex", alignItems: "center", gap: 8,
+                        padding: "6px 12px", borderRadius: 6,
+                        background: "rgba(0,200,150,0.08)", border: "1px solid rgba(0,200,150,0.2)",
+                        fontSize: 13, color: "var(--green)",
+                      }}>
+                        <Icon size={14} />
+                        <span style={{ fontWeight: 500 }}>{evt.name}</span>
+                        <span style={{ color: "var(--muted)", fontSize: 12 }}>
+                          {JSON.stringify(evt.params || {})}
+                        </span>
+                      </div>
+                    );
+                  }
+                  if (evt.type === "tool_result") {
+                    return (
+                      <div key={j} style={{
+                        display: "flex", alignItems: "center", gap: 8,
+                        padding: "6px 12px", borderRadius: 6,
+                        background: evt.success ? "rgba(0,200,150,0.05)" : "rgba(255,80,80,0.08)",
+                        border: `1px solid ${evt.success ? "rgba(0,200,150,0.15)" : "rgba(255,80,80,0.2)"}`,
+                        fontSize: 13, color: evt.success ? "var(--green)" : "#ff5050",
+                      }}>
+                        {evt.success ? <CheckCircle size={14} /> : <XCircle size={14} />}
+                        <span>{evt.success ? "Execution complete" : `Error: ${evt.error || "unknown"}`}</span>
+                        <span style={{ color: "var(--muted)", fontSize: 12, marginLeft: "auto" }}>
+                          {evt.data?.lines ? `${evt.data.lines} lines` : evt.data?.count ? `${evt.data.count} results` : ""}
+                        </span>
+                      </div>
+                    );
+                  }
+                  if (evt.type === "tool_blocked") {
+                    return (
+                      <div key={j} style={{
+                        display: "flex", alignItems: "center", gap: 8,
+                        padding: "6px 12px", borderRadius: 6,
+                        background: "rgba(255,165,0,0.08)", border: "1px solid rgba(255,165,0,0.2)",
+                        fontSize: 13, color: "#ffa500",
+                      }}>
+                        <AlertTriangle size={14} />
+                        <span style={{ fontWeight: 500 }}>{evt.name}</span>
+                        <span style={{ fontSize: 12 }}>Blocked: {evt.reason || "governance policy"}</span>
+                      </div>
+                    );
+                  }
+                  return null;
+                })}
+              </div>
+            )}
+            <div style={{
               padding: "12px 16px",
               marginBottom: 8,
               borderRadius: 8,
               background: msg.role === "assistant" ? "var(--surface)" : "transparent",
               border: msg.role === "assistant" ? "1px solid #333" : "none",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-              {msg.role === "user" ? (
-                <User size={16} color="var(--accent)" />
-              ) : (
-                <Bot size={16} color="var(--green)" />
+            }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                {msg.role === "user" ? (
+                  <User size={16} color="var(--accent)" />
+                ) : (
+                  <Bot size={16} color="var(--green)" />
+                )}
+                <span style={{ fontWeight: 600, fontSize: 13, color: "var(--muted)" }}>
+                  {msg.role === "user" ? "You" : "Assistant"}
+                </span>
+              </div>
+              <div style={{ fontSize: 14, lineHeight: 1.6, wordBreak: "break-word" }}>
+                {msg.role === "assistant" ? (
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    {msg.content || (loading && i === messages.length - 1 ? "▊" : "")}
+                  </ReactMarkdown>
+                ) : (
+                  msg.content
+                )}
+              </div>
+              {loading && i === messages.length - 1 && msg.role === "assistant" && msg.content && (
+                <span style={{ color: "var(--accent)", fontSize: 12 }}>typing...</span>
               )}
-              <span style={{ fontWeight: 600, fontSize: 13, color: "var(--muted)" }}>
-                {msg.role === "user" ? "You" : "Assistant"}
-              </span>
             </div>
-            <div style={{ fontSize: 14, lineHeight: 1.6, wordBreak: "break-word" }}>
-              {msg.role === "assistant" ? (
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                  {msg.content || (loading && i === messages.length - 1 ? "▊" : "")}
-                </ReactMarkdown>
-              ) : (
-                msg.content
-              )}
-            </div>
-            {loading && i === messages.length - 1 && msg.role === "assistant" && msg.content && (
-              <span style={{ color: "var(--accent)", fontSize: 12 }}>typing...</span>
-            )}
           </div>
         ))}
         <div ref={chatEndRef} />
