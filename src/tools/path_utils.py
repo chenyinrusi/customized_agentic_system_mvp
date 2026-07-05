@@ -4,13 +4,16 @@ from __future__ import annotations
 from pathlib import Path
 
 
-def resolve_path(path: str, workspace: Path) -> Path:
-    """Resolve a path relative to workspace, rejecting absolute paths.
+def resolve_path(path: str, workspace: Path, allow_outside: bool = False) -> Path:
+    """Resolve a path relative to workspace.
 
-    Raises ValueError for absolute paths (they bypass the workspace jail).
+    Raises ValueError for absolute paths unless allow_outside is True
+    (user explicitly approved outside-workspace access).
     """
     p = Path(path)
     if p.is_absolute():
+        if allow_outside:
+            return p.resolve(strict=False)
         raise ValueError(f"Absolute paths not allowed: {path}")
     return (workspace / p).resolve(strict=False)
 

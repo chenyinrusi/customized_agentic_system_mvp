@@ -38,7 +38,7 @@ class ReadFileTool(BaseTool):
         if max_lines < 0:
             return ToolResult(success=False, error="max_lines must be non-negative")
         try:
-            resolved = _resolve_path(path, self.workspace)
+            resolved = _resolve_path(path, self.workspace, allow_outside=_allow_outside)
             if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
                 return ToolResult(
                     success=False,
@@ -95,7 +95,7 @@ class ListDirTool(BaseTool):
 
     async def execute(self, path: str = ".", _allow_outside: bool = False) -> ToolResult:
         try:
-            resolved = _resolve_path(path, self.workspace)
+            resolved = _resolve_path(path, self.workspace, allow_outside=_allow_outside)
             if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
                 return ToolResult(
                     success=False,
@@ -167,7 +167,7 @@ class SearchContentTool(BaseTool):
             return ToolResult(success=False, error=f"Invalid regex pattern: {e}")
 
         try:
-            resolved = _resolve_path(path, self.workspace)
+            resolved = _resolve_path(path, self.workspace, allow_outside=_allow_outside)
             if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
                 return ToolResult(
                     success=False,

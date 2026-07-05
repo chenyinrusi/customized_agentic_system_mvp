@@ -50,7 +50,7 @@ class GitStatusTool(BaseTool):
 
     async def execute(self, path: str = ".", _allow_outside: bool = False) -> ToolResult:
         try:
-            resolved = _resolve_path(path, self.workspace)
+            resolved = _resolve_path(path, self.workspace, allow_outside=_allow_outside)
             if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
                 return ToolResult(
                     success=False,
@@ -97,7 +97,7 @@ class GitLogTool(BaseTool):
         if count <= 0:
             return ToolResult(success=False, error="count must be positive")
         try:
-            resolved = _resolve_path(path, self.workspace)
+            resolved = _resolve_path(path, self.workspace, allow_outside=_allow_outside)
             if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
                 return ToolResult(
                     success=False,
@@ -145,7 +145,7 @@ class GitDiffTool(BaseTool):
 
     async def execute(self, path: str = ".", stat: bool = True, _allow_outside: bool = False) -> ToolResult:
         try:
-            resolved = _resolve_path(path, self.workspace)
+            resolved = _resolve_path(path, self.workspace, allow_outside=_allow_outside)
             if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
                 return ToolResult(
                     success=False,
@@ -188,7 +188,7 @@ class GitBranchTool(BaseTool):
 
     async def execute(self, path: str = ".", _allow_outside: bool = False) -> ToolResult:
         try:
-            resolved = _resolve_path(path, self.workspace)
+            resolved = _resolve_path(path, self.workspace, allow_outside=_allow_outside)
             if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
                 return ToolResult(
                     success=False,

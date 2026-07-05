@@ -144,6 +144,26 @@ class TestGovernanceGateInjectionScan:
         d = result.to_dict()
         assert d["path_traversal"] is True
 
+    def test_absolute_path_windows_requires_approval(self, gate):
+        result = gate.check("list_dir", {"path": "D:\\360Downloads\\Test"}, risk_level="safe", caller_role="user")
+        assert result.allowed is True
+        assert result.requires_approval is True
+        assert result.path_traversal is True
+        assert "PATH_TRAVERSAL" in result.reason
+        assert "absolute path" in result.reason.lower()
+
+    def test_absolute_path_unix_requires_approval(self, gate):
+        result = gate.check("read_file", {"path": "/etc/passwd"}, risk_level="safe", caller_role="user")
+        assert result.allowed is True
+        assert result.requires_approval is True
+        assert result.path_traversal is True
+        assert "PATH_TRAVERSAL" in result.reason
+
+    def test_relative_path_with_slash_not_absolute(self, gate):
+        result = gate.check("read_file", {"path": "./subdir/file.txt"}, risk_level="safe", caller_role="user")
+        assert result.allowed is True
+        assert result.requires_approval is False
+
     def test_non_string_params_not_scanned(self, gate):
         # Integer params should not trigger injection scan
         result = gate.check("tool", {"count": 123}, risk_level="safe", caller_role="user")

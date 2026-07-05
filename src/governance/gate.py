@@ -43,6 +43,12 @@ _INJECTION_PATTERNS: list[re.Pattern] = [
 # ── Path traversal pattern (→ requires_approval, not block) ──
 _PATH_TRAVERSAL_PATTERN: re.Pattern = re.compile(r"\.\.(\\|/)")
 
+# ── Absolute path patterns (→ requires_approval, not block) ──
+_ABSOLUTE_PATH_PATTERNS: list[re.Pattern] = [
+    re.compile(r"^[A-Za-z]:[\\/]"),    # Windows absolute: D:\ or C:/
+    re.compile(r"^/"),                  # Unix absolute: /etc/passwd
+]
+
 # ── Parameter keys that accept paths ──
 _PATH_KEYS = frozenset({"path", "pattern", "include", "old_string", "new_string"})
 
@@ -124,6 +130,7 @@ class GovernanceGate:
         if self._enable_injection_scan and self._path_traversal_as_approval:
             for key, value in params.items():
                 if isinstance(value, str) and key in _PATH_KEYS:
+                    # 4a. Relative path traversal (../ or ..\)
                     if _PATH_TRAVERSAL_PATTERN.search(value):
                         return GateResult(
                             allowed=True,
@@ -131,6 +138,15 @@ class GovernanceGate:
                             path_traversal=True,
                             reason=f"PATH_TRAVERSAL: parameter '{key}' contains '..' — requires approval to access outside workspace",
                         )
+                    # 4b. Absolute path (D:\ or /etc/...)
+                    for pat in _ABSOLUTE_PATH_PATTERNS:
+                        if pat.search(value):
+                            return GateResult(
+                                allowed=True,
+                                requires_approval=True,
+                                path_traversal=True,
+                                reason=f"PATH_TRAVERSAL: parameter '{key}' is an absolute path ({value[:80]}) — requires approval to access outside workspace",
+                            )
 
         # 5. Approval gate — moderate/dangerous tools may require approval
         requires_approval = risk_level in ("moderate", "dangerous")

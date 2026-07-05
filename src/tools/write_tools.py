@@ -36,7 +36,7 @@ class WriteFileTool(BaseTool):
 
     async def execute(self, path: str, content: str = "", _allow_outside: bool = False) -> ToolResult:
         try:
-            resolved = _resolve_path(path, self.workspace)
+            resolved = _resolve_path(path, self.workspace, allow_outside=_allow_outside)
             if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
                 return ToolResult(
                     success=False,
@@ -105,7 +105,7 @@ class EditFileTool(BaseTool):
         _allow_outside: bool = False,
     ) -> ToolResult:
         try:
-            resolved = _resolve_path(path, self.workspace)
+            resolved = _resolve_path(path, self.workspace, allow_outside=_allow_outside)
             if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
                 return ToolResult(
                     success=False,
