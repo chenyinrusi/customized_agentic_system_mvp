@@ -7,8 +7,9 @@ import { streamChat, fetchProviders, AuthError, setApiKey, getApiKey, approveToo
 import {
   loadHistory, saveSessions, saveSession, setActiveSession as persistActiveSession,
   createSession, deriveTitle, loadSettings, saveSettings,
+  loadApiKeys, saveApiKeys,
 } from "@/lib/storage";
-import type { ChatMessage, ToolCallEvent, ChatSession, ChatSettings } from "@/lib/types";
+import type { ChatMessage, ToolCallEvent, ChatSession, ChatSettings, ApiKeys } from "@/lib/types";
 import Sidebar from "@/components/Sidebar";
 
 const TOOL_ICONS: Record<string, any> = {
@@ -43,6 +44,9 @@ export default function ChatPage() {
   // ── Settings state ──
   const [settings, setSettings] = useState<ChatSettings>(loadSettings());
   const [showSettings, setShowSettings] = useState(false);
+
+  // ── API keys state ──
+  const [apiKeys, setApiKeysState] = useState<ApiKeys>(loadApiKeys());
 
   // ── Approval state ──
   const [pendingApprovals, setPendingApprovals] = useState<ToolCallEvent[]>([]);
@@ -225,7 +229,7 @@ export default function ChatPage() {
         history.push({ role: messages[i].role, content: messages[i].content });
       }
 
-      const gen = streamChat(text, provider, model, settings.systemPrompt, history, settings.temperature, settings.maxTokens);
+      const gen = streamChat(text, provider, model, settings.systemPrompt, history, settings.temperature, settings.maxTokens, apiKeys);
       for await (const chunk of gen) {
         if (chunk.type === "text") {
           setMessages((prev) => {
@@ -669,6 +673,41 @@ export default function ChatPage() {
               >
                 <X size={20} />
               </button>
+            </div>
+
+            {/* API Keys */}
+            <div style={{ marginBottom: 24, paddingBottom: 20, borderBottom: "1px solid #333" }}>
+              <label style={{ fontSize: 13, fontWeight: 600, color: "var(--text)", display: "block", marginBottom: 12 }}>
+                API Keys (留空则使用后端 .env 配置)
+              </label>
+              {(["deepseek", "openai", "gemini"] as const).map((p) => (
+                <div key={p} style={{ marginBottom: 10 }}>
+                  <label style={{ fontSize: 12, fontWeight: 500, color: "var(--muted)", display: "block", marginBottom: 4, textTransform: "capitalize" }}>
+                    {p === "deepseek" ? "DeepSeek" : p === "openai" ? "OpenAI" : "Gemini"}
+                  </label>
+                  <input
+                    type="password"
+                    value={apiKeys[p]}
+                    onChange={(e) => {
+                      const updated = { ...apiKeys, [p]: e.target.value };
+                      setApiKeysState(updated);
+                      saveApiKeys(updated);
+                    }}
+                    placeholder={p === "deepseek" ? "sk-..." : p === "openai" ? "sk-..." : "Enter Gemini key"}
+                    style={{
+                      width: "100%",
+                      background: "var(--bg)",
+                      color: "var(--text)",
+                      border: "1px solid #444",
+                      borderRadius: 6,
+                      padding: "8px 10px",
+                      fontSize: 13,
+                      outline: "none",
+                      fontFamily: "monospace",
+                    }}
+                  />
+                </div>
+              ))}
             </div>
 
             {/* Temperature */}

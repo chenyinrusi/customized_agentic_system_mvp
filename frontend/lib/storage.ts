@@ -1,5 +1,5 @@
 // ── Chat History Persistence (v0.3.0) ──
-import type { ChatSession, ChatHistoryStore, ChatSettings } from "./types";
+import type { ChatSession, ChatHistoryStore, ChatSettings, ApiKeys } from "./types";
 
 const STORAGE_KEY = "agentic_chat_history";
 const ACTIVE_KEY = "agentic_active_session";
@@ -140,5 +140,39 @@ export function saveSettings(settings: ChatSettings): void {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   } catch (e) {
     console.warn("Failed to save settings:", e);
+  }
+}
+
+
+// ── API Key Persistence (v0.5.0) ──
+
+const API_KEYS_KEY = "agentic_api_keys";
+
+const DEFAULT_API_KEYS: ApiKeys = {
+  deepseek: "",
+  openai: "",
+  gemini: "",
+};
+
+export function loadApiKeys(): ApiKeys {
+  if (typeof window === "undefined") return DEFAULT_API_KEYS;
+  try {
+    const raw = localStorage.getItem(API_KEYS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return { ...DEFAULT_API_KEYS, ...parsed };
+    }
+  } catch {
+    // ignore
+  }
+  return DEFAULT_API_KEYS;
+}
+
+export function saveApiKeys(keys: ApiKeys): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(API_KEYS_KEY, JSON.stringify(keys));
+  } catch (e) {
+    console.warn("Failed to save API keys:", e);
   }
 }

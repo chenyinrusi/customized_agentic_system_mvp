@@ -30,6 +30,7 @@ class ChatRequest(BaseModel):
     temperature: float = 0.7
     max_tokens: int = 4096
     history: list[dict] = []
+    api_keys: dict[str, str] = {}
 
     @field_validator("temperature")
     @classmethod
@@ -168,7 +169,8 @@ async def chat_stream(req: ChatRequest):
 
     from src.llm.factory import create_llm, resolve_api_key
 
-    api_key = resolve_api_key(provider)
+    # Frontend-provided key takes priority over .env
+    api_key = req.api_keys.get(provider) or resolve_api_key(provider)
     if not api_key:
         raise HTTPException(400, f"No API key for {provider}. Set in .env")
 

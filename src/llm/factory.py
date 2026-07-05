@@ -57,7 +57,7 @@ def create_llm(provider: str, model: Optional[str] = None, api_key: Optional[str
         defaults = {LLMProvider.DEEPSEEK: "deepseek-v4-flash", LLMProvider.OPENAI: "gpt-4o", LLMProvider.GEMINI: "gemini-2.5-flash"}
         model = defaults[pe]
 
-    if api_key is None and pe != LLMProvider.OLLAMA:
+    if not api_key and pe != LLMProvider.OLLAMA:
         env_var = _PROVIDER_ENV_KEY[pe]
         api_key = os.environ.get(env_var, "")
         if not api_key:

@@ -30,6 +30,12 @@ export interface ChatSettings {
   systemPrompt: string;
 }
 
+export interface ApiKeys {
+  deepseek: string;
+  openai: string;
+  gemini: string;
+}
+
 // ── Chat History Persistence (v0.3.0) ──
 
 export interface ChatSession {

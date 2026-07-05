@@ -35,6 +35,7 @@ export class AuthError extends Error {
 import type {
   StatsSummary, SessionsResponse, FilterOptions,
   TrendsResponse, BudgetInfo, ToolCallEvent,
+  ApiKeys,
 } from "./types";
 
 function headers(): Record<string, string> {
@@ -66,11 +67,12 @@ export async function* streamChat(
   history: Array<{ role: string; content: string }> = [],
   temperature = 0.7,
   maxTokens = 4096,
+  apiKeys: ApiKeys = {} as ApiKeys,
 ): AsyncGenerator<{ type: "text" | "done" | "error" | "tool_call" | "tool_result" | "tool_blocked" | "tool_requires_approval"; content: string; data?: any }> {
   const res = await fetch(`${API_BASE}/chat/stream`, {
     method: "POST",
     headers: headers(),
-    body: JSON.stringify({ message, provider, model, system_prompt: systemPrompt, history, temperature, max_tokens: maxTokens }),
+    body: JSON.stringify({ message, provider, model, system_prompt: systemPrompt, history, temperature, max_tokens: maxTokens, api_keys: apiKeys }),
   });
 
   await checkAuth(res);
