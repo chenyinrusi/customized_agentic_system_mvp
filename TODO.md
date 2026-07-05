@@ -11,11 +11,11 @@
 ## 未来规划
 
 - [ ] **CI/CD** — GitHub Actions: lint + test + Docker build
-- [ ] **后端可观测性** — 请求追踪 trace_id + Metrics 端点（/metrics Prometheus）
+- [x] **后端可观测性** — 请求追踪 trace_id + Prometheus /metrics 端点
 - [ ] **Adapters 代码去重** — 将三个 adapter 共通的 tool_calls 解析逻辑提取到 BaseLLM
 - [ ] **Stats 分页** — stats API 全量加载改为流式分页，防止 JSONL 文件过大时 OOM
-- [ ] **前端测试** — Jest / Vitest 覆盖 Chat / Stats 页面
-- [ ] **多语言文档** — 英文版 README / ROADMAP / SECURITY
+- [x] **前端测试** — Vitest 覆盖 storage / api 模块（17 个测试）
+- [x] **多语言文档** — 英文版 README / ROADMAP / SECURITY
 
 ## 已知技术债务
 

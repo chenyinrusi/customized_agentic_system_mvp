@@ -17,6 +17,7 @@ from src.tools import (
     WriteFileTool, EditFileTool,
 )
 from src.governance import GovernanceGate, AuditLogger, ToolAuditEvent
+from src.utils.metrics import TOOL_CALLS_TOTAL
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -222,6 +223,7 @@ async def chat_stream(req: ChatRequest):
                                 duration_ms=duration,
                                 caller_role="user",
                             ))
+                            TOOL_CALLS_TOTAL.labels(tool=tool_name, decision="denied").inc()
                             yield _make_tool_event("tool_blocked", {
                                 "name": tool_name,
                                 "params": params,
@@ -246,6 +248,7 @@ async def chat_stream(req: ChatRequest):
                                 duration_ms=duration,
                                 caller_role="user",
                             ))
+                            TOOL_CALLS_TOTAL.labels(tool=tool_name, decision="pending_approval").inc()
                             yield _make_tool_event("tool_requires_approval", {
                                 "id": tool_call_id,
                                 "name": tool_name,
@@ -279,6 +282,7 @@ async def chat_stream(req: ChatRequest):
                             continue
 
                         # ── Execute tool ──
+                        TOOL_CALLS_TOTAL.labels(tool=tool_name, decision="allowed").inc()
                         yield _make_tool_event("tool_call", {
                             "id": tc.get("id", ""),
                             "name": tool_name,
@@ -409,6 +413,8 @@ async def approve_tool(req: ToolApprovalRequest):
     t0 = time.monotonic()
     result = await registry.execute(tool_name, params)
     duration = (time.monotonic() - t0) * 1000
+
+    TOOL_CALLS_TOTAL.labels(tool=tool_name, decision="approved").inc()
 
     audit = _get_audit_logger()
     audit.log(ToolAuditEvent(

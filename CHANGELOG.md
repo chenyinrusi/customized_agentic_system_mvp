@@ -1,5 +1,41 @@
 # Changelog
 
+## v0.5.0 (2026-07-05) — Tests, English Docs, Observability
+
+### Frontend Tests
+- Vitest + @testing-library/react + jsdom configured
+- 17 tests across `storage.test.ts` (session CRUD, settings, deriveTitle) and `api.test.ts` (AuthError, API key helpers)
+- Test script: `npm test` (CI mode) and `npm run test:watch` (watch mode)
+- New files: `frontend/vitest.config.ts`, `frontend/tests/setup.ts`
+
+### Multi-Language Documentation
+- `docs/README.en.md` — English quick-start guide (updated for v0.4.0 features)
+- `docs/ROADMAP.en.md` — English roadmap with MVP checklist
+- `docs/SECURITY.en.md` — English security policy with write tool protection docs
+
+### Backend Observability
+- Trace ID middleware: UUID trace_id per request, bound to loguru context, returned as `X-Trace-Id` header
+- Prometheus `/metrics` endpoint (excluded from auth middleware)
+- Metrics: `http_requests_total` (method/path/status), `http_request_duration_seconds` (histogram), `llm_calls_total` (provider/model), `tool_calls_total` (tool/decision)
+- LLM call metrics wired into StatsTracker.record()
+- Tool call metrics wired into chat.py (allowed/denied/pending_approval/approved)
+- New file: `src/utils/metrics.py` — shared metric definitions
+
+### Tech Debt (fixes)
+- `backend/config.py`: Pydantic V2 `class Config` → `model_config = SettingsConfigDict(...)`
+- `src/llm/factory.py`: manual `_read_dotenv` → `load_dotenv()` at import time
+- `frontend/lib/api.ts`: raw line JSON parsing → standard `event:`/`data:` SSE format parser
+
+### New Files
+- `docs/README.en.md`, `docs/ROADMAP.en.md`, `docs/SECURITY.en.md`
+- `frontend/vitest.config.ts`, `frontend/tests/setup.ts`, `frontend/tests/storage.test.ts`, `frontend/tests/api.test.ts`
+- `src/utils/metrics.py`
+
+### Modified Files
+- `CHANGELOG.md`, `TODO.md`, `requirements.txt`, `frontend/package.json`
+- `backend/main.py`, `src/stats/tracker.py`, `backend/api/chat.py`
+- `src/llm/factory.py`, `backend/config.py`, `frontend/lib/api.ts`
+
 ## v0.4.0 (2026-07-05) — Writable Tools + Settings Page
 
 ### Writable Tools

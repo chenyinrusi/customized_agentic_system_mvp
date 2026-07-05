@@ -1,6 +1,8 @@
 """Backend entry point — Chat + Stats only."""
 from __future__ import annotations
 import sys
+import uuid
+import time
 from pathlib import Path
 
 _project_root = str(Path(__file__).resolve().parent.parent)
@@ -11,10 +13,12 @@ from contextlib import asynccontextmanager
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from backend.config import settings
 from src.utils.logging import setup_logging
 from loguru import logger
+from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
+from src.utils.metrics import HTTP_REQUESTS_TOTAL, HTTP_REQUEST_DURATION
 
 
 @asynccontextmanager
@@ -30,7 +34,7 @@ async def lifespan(app: FastAPI):
     logger.info("MVP backend shutting down")
 
 
-app = FastAPI(title="Agentic System MVP", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="Agentic System MVP", version="0.4.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -41,11 +45,35 @@ app.add_middleware(
 )
 
 
+# ── Trace ID middleware ──
+@app.middleware("http")
+async def trace_middleware(request: Request, call_next):
+    trace_id = request.headers.get("X-Trace-Id", uuid.uuid4().hex[:12])
+    start = time.monotonic()
+
+    # Bind trace_id to all subsequent loguru calls for this request
+    with logger.contextualize(trace_id=trace_id):
+        response: Response = await call_next(request)
+        elapsed = time.monotonic() - start
+
+        # Record Prometheus metrics
+        HTTP_REQUESTS_TOTAL.labels(
+            method=request.method, path=request.url.path, status=response.status_code
+        ).inc()
+        HTTP_REQUEST_DURATION.labels(
+            method=request.method, path=request.url.path
+        ).observe(elapsed)
+
+        # Attach trace_id to response header
+        response.headers["X-Trace-Id"] = trace_id
+        return response
+
+
 # ── API Key authentication middleware ──
 @app.middleware("http")
 async def auth_middleware(request: Request, call_next):
-    # Allow CORS preflight and health check without auth
-    if request.method == "OPTIONS" or request.url.path == "/health":
+    # Allow metrics, CORS preflight, and health check without auth
+    if request.method == "OPTIONS" or request.url.path in ("/health", "/metrics"):
         return await call_next(request)
 
     api_key_required = settings.agent_api_key
@@ -66,7 +94,15 @@ async def auth_middleware(request: Request, call_next):
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "version": "0.2.0"}
+    return {"status": "ok", "version": "0.4.0"}
+
+
+@app.get("/metrics")
+async def metrics():
+    return Response(
+        content=generate_latest(),
+        media_type=CONTENT_TYPE_LATEST,
+    )
 
 
 from backend.api.chat import router as chat_router

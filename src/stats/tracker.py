@@ -9,6 +9,7 @@ from typing import Optional
 
 from .models import LLMCallRecord, estimate_cost
 from ..utils.logging import get_logger
+from ..utils.metrics import LLM_CALLS_TOTAL
 
 logger = get_logger(__name__)
 
@@ -52,6 +53,7 @@ class StatsTracker:
             task_id=task_id,
             step=step,
         )
+        LLM_CALLS_TOTAL.labels(provider=provider or "unknown", model=model or "unknown").inc()
         with open(self.log_path, "a", encoding="utf-8") as f:
             f.write(json.dumps(record.to_dict()) + "\n")
         return record
