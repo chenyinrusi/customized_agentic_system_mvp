@@ -323,27 +323,34 @@ export default function ChatPage() {
     if (loading) return;
     setLoading(true);
 
-    // Build history: replace placeholder "pending_approval" with actual tool result
+    // Trim history: remove placeholder messages and everything after them.
+    // This prevents the LLM from seeing its own "I need permission..." text
+    // and re-asking for approval instead of continuing with the result.
     const currentMsgs = messagesRef.current;
     const history: Array<{ role: string; content: string }> = [];
-    let replaced = false;
+    let foundPending = false;
 
     for (const msg of currentMsgs) {
-      if (msg.role === "tool" && msg.content.includes("pending_approval")) {
-        const realContent = result.data
-          ? (typeof result.data === "string" ? result.data : JSON.stringify(result.data))
-          : (result.success ? "executed successfully" : `error: ${result.error || "unknown"}`);
-        history.push({ role: "tool", content: realContent });
-        replaced = true;
-      } else {
-        history.push({ role: msg.role, content: msg.content });
+      if (!foundPending) {
+        if (msg.role === "tool" && msg.content.includes("pending_approval")) {
+          foundPending = true;
+          // skip this and all subsequent messages
+        } else {
+          history.push({ role: msg.role, content: msg.content });
+        }
       }
     }
 
-    if (!replaced) {
+    if (!foundPending) {
       setLoading(false);
       return;
     }
+
+    // Append the real tool result
+    const realContent = result.data
+      ? (typeof result.data === "string" ? result.data : JSON.stringify(result.data))
+      : (result.success ? "executed successfully" : `error: ${result.error || "unknown"}`);
+    history.push({ role: "tool", content: realContent });
 
     // Start a new SSE stream so the LLM sees the real tool result and continues
     const asstMsg: ChatMessage = { role: "assistant", content: "" };
