@@ -323,34 +323,30 @@ export default function ChatPage() {
     if (loading) return;
     setLoading(true);
 
-    // Trim history: remove placeholder messages and everything after them.
-    // This prevents the LLM from seeing its own "I need permission..." text
-    // and re-asking for approval instead of continuing with the result.
+    // Build clean history from ground truth — ChatMessage has no "tool" role,
+    // so the placeholder messages from the backend are not in the frontend.
+    // We reconstruct the user → assistant(tool_call) → tool(result) chain.
     const currentMsgs = messagesRef.current;
-    const history: Array<{ role: string; content: string }> = [];
-    let foundPending = false;
+    const lastUserMsg = [...currentMsgs].reverse().find((m) => m.role === "user");
+    const toolCallId = pending.id || `cont_${Date.now()}`;
 
-    for (const msg of currentMsgs) {
-      if (!foundPending) {
-        if (msg.role === "tool" && msg.content.includes("pending_approval")) {
-          foundPending = true;
-          // skip this and all subsequent messages
-        } else {
-          history.push({ role: msg.role, content: msg.content });
-        }
-      }
+    const history: any[] = [];
+    if (lastUserMsg) {
+      history.push({ role: "user", content: lastUserMsg.content });
     }
-
-    if (!foundPending) {
-      setLoading(false);
-      return;
-    }
-
-    // Append the real tool result
+    history.push({
+      role: "assistant",
+      content: "",
+      tool_calls: [{
+        id: toolCallId,
+        type: "function",
+        function: { name: pending.name || "", arguments: JSON.stringify(pending.params || {}) },
+      }],
+    });
     const realContent = result.data
       ? (typeof result.data === "string" ? result.data : JSON.stringify(result.data))
       : (result.success ? "executed successfully" : `error: ${result.error || "unknown"}`);
-    history.push({ role: "tool", content: realContent });
+    history.push({ role: "tool", content: realContent, tool_call_id: toolCallId });
 
     // Start a new SSE stream so the LLM sees the real tool result and continues
     const asstMsg: ChatMessage = { role: "assistant", content: "" };
