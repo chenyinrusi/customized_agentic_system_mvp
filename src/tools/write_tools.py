@@ -160,10 +160,13 @@ class EditFileTool(BaseTool):
 
 
 class DeleteFileTool(BaseTool):
-    """Delete a file from the workspace."""
+    """Delete a file or empty directory from the filesystem."""
 
     name = "delete_file"
-    description = "Permanently delete a file from the filesystem. Use with caution — this cannot be undone. To delete all files in a directory, call this once per file."
+    description = (
+        "Permanently delete a file or empty directory. Use with caution — this cannot be undone. "
+        "For a non-empty directory, delete its contents first, then delete the directory."
+    )
     risk_level = "moderate"
     role_required = "developer"
     idempotent = False
@@ -172,7 +175,7 @@ class DeleteFileTool(BaseTool):
         "properties": {
             "path": {
                 "type": "string",
-                "description": "Path to the file to delete",
+                "description": "Path to the file or empty directory to delete",
             },
         },
         "required": ["path"],
@@ -190,20 +193,39 @@ class DeleteFileTool(BaseTool):
                     error=f"POLICY_BLOCK: Path '{path}' is outside workspace ({self.workspace})",
                 )
             if not resolved.exists():
-                return ToolResult(success=False, error=f"File not found: {path}")
-            if not resolved.is_file():
-                return ToolResult(success=False, error=f"Not a file: {path}")
+                return ToolResult(success=False, error=f"Not found: {path}")
 
-            file_size = resolved.stat().st_size
-            resolved.unlink()
-            return ToolResult(
-                success=True,
-                data={
-                    "path": str(path),
-                    "bytes_freed": file_size,
-                    "message": f"Deleted {path} ({file_size} bytes)",
-                },
-            )
+            if resolved.is_file():
+                file_size = resolved.stat().st_size
+                resolved.unlink()
+                return ToolResult(
+                    success=True,
+                    data={
+                        "path": str(path),
+                        "type": "file",
+                        "bytes_freed": file_size,
+                        "message": f"Deleted file {path} ({file_size} bytes)",
+                    },
+                )
+
+            if resolved.is_dir():
+                try:
+                    resolved.rmdir()
+                    return ToolResult(
+                        success=True,
+                        data={
+                            "path": str(path),
+                            "type": "directory",
+                            "message": f"Deleted empty directory {path}",
+                        },
+                    )
+                except OSError:
+                    return ToolResult(
+                        success=False,
+                        error=f"Directory not empty: {path}. Delete its contents first, then retry.",
+                    )
+
+            return ToolResult(success=False, error=f"Not a file or directory: {path}")
         except ValueError as e:
             return ToolResult(success=False, error=str(e))
         except PermissionError:
