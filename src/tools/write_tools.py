@@ -34,10 +34,10 @@ class WriteFileTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(self, path: str, content: str = "") -> ToolResult:
+    async def execute(self, path: str, content: str = "", _allow_outside: bool = False) -> ToolResult:
         try:
             resolved = _resolve_path(path, self.workspace)
-            if _is_outside_workspace(resolved, self.workspace):
+            if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
                 return ToolResult(
                     success=False,
                     error=f"POLICY_BLOCK: Path '{path}' is outside workspace ({self.workspace})",
@@ -102,10 +102,11 @@ class EditFileTool(BaseTool):
         old_string: str,
         new_string: str = "",
         create_if_missing: bool = False,
+        _allow_outside: bool = False,
     ) -> ToolResult:
         try:
             resolved = _resolve_path(path, self.workspace)
-            if _is_outside_workspace(resolved, self.workspace):
+            if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
                 return ToolResult(
                     success=False,
                     error=f"POLICY_BLOCK: Path '{path}' is outside workspace ({self.workspace})",

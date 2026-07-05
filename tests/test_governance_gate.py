@@ -96,15 +96,19 @@ class TestGovernanceGateInjectionScan:
     def gate(self):
         return GovernanceGate(rate_limit_per_minute=100, enable_injection_scan=True)
 
-    def test_path_traversal_blocked(self, gate):
+    def test_path_traversal_requires_approval(self, gate):
         result = gate.check("read_file", {"path": "../../etc/passwd"}, risk_level="safe", caller_role="user")
-        assert result.allowed is False
-        assert "INJECTION_DETECTED" in result.reason
+        assert result.allowed is True
+        assert result.requires_approval is True
+        assert result.path_traversal is True
+        assert "PATH_TRAVERSAL" in result.reason
 
-    def test_path_traversal_windows_blocked(self, gate):
+    def test_path_traversal_windows_requires_approval(self, gate):
         result = gate.check("read_file", {"path": "..\\..\\windows"}, risk_level="safe", caller_role="user")
-        assert result.allowed is False
-        assert "INJECTION_DETECTED" in result.reason
+        assert result.allowed is True
+        assert result.requires_approval is True
+        assert result.path_traversal is True
+        assert "PATH_TRAVERSAL" in result.reason
 
     def test_shell_substitution_blocked(self, gate):
         result = gate.check("read_file", {"path": "$(whoami)"}, risk_level="safe", caller_role="user")
@@ -122,6 +126,23 @@ class TestGovernanceGateInjectionScan:
         gate = GovernanceGate(rate_limit_per_minute=100, enable_injection_scan=False)
         result = gate.check("read_file", {"path": "../../etc/passwd"}, risk_level="safe", caller_role="user")
         assert result.allowed is True
+
+    def test_path_traversal_with_injection_still_blocked(self, gate):
+        """When both path traversal AND injection pattern present, injection wins (blocked)."""
+        result = gate.check("read_file", {"path": "../../; rm -rf /"}, risk_level="safe", caller_role="user")
+        assert result.allowed is False
+        assert "INJECTION_DETECTED" in result.reason
+
+    def test_path_traversal_non_path_param_ignored(self, gate):
+        """Path traversal in non-path parameters should not trigger approval."""
+        result = gate.check("read_file", {"content": "../foo"}, risk_level="safe", caller_role="user")
+        assert result.allowed is True
+        assert result.requires_approval is False
+
+    def test_path_traversal_approval_to_dict(self, gate):
+        result = gate.check("read_file", {"path": "../outside.txt"}, risk_level="safe", caller_role="user")
+        d = result.to_dict()
+        assert d["path_traversal"] is True
 
     def test_non_string_params_not_scanned(self, gate):
         # Integer params should not trigger injection scan

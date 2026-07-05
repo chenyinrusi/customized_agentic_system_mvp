@@ -19,11 +19,11 @@
 
 ## 待办
 
-- [ ] **路径越界 approval** — 允许用户批准工具访问 workspace 外部的文件
-      - `GovernanceGate` 注入扫描中，路径越界模式 (`..`, `../`) 改为 `requires_approval=True`
-      - `ToolRegistry.execute()` / 工具类添加 `allow_outside` 参数跳过路径检查
-      - `chat.py` 中路径越界触发 approval 流程，`approve-tool` 端点支持批准后越界执行
-      - 前端已有 approval UI，路径越界时需展示被拦截的路径
+- [x] **路径越界 approval** — 允许用户批准工具访问 workspace 外部的文件
+      - `GovernanceGate` 注入扫描中，路径越界模式 (`..`, `../`) 改为 `requires_approval=True` ✅
+      - `ToolRegistry.execute()` / 工具类添加 `allow_outside` 参数跳过路径检查 ✅
+      - `chat.py` 中路径越界触发 approval 流程，`approve-tool` 端点支持批准后越界执行 ✅
+      - 前端已有 approval UI，路径越界时需展示被拦截的路径 ✅
 
 ## 已知技术债务
 
@@ -33,4 +33,4 @@
 
 ---
 
-> 最后更新: 2026-07-05
+> 最后更新: 2026-07-06

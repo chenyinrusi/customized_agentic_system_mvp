@@ -42,7 +42,7 @@ class FakeTool(BaseTool):
         "required": ["arg"],
     }
 
-    async def execute(self, arg: str = "default") -> ToolResult:
+    async def execute(self, arg: str = "default", _allow_outside: bool = False) -> ToolResult:
         return ToolResult(success=True, data={"arg": arg})
 
 
@@ -52,7 +52,7 @@ class FailingTool(BaseTool):
     risk_level = "safe"
     parameters = {"type": "object", "properties": {}}
 
-    async def execute(self) -> ToolResult:
+    async def execute(self, _allow_outside: bool = False) -> ToolResult:
         raise RuntimeError("Simulated failure")
 
 

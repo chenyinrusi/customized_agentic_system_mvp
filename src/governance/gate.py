@@ -14,12 +14,14 @@ class GateResult:
     allowed: bool
     reason: str = ""
     requires_approval: bool = False
+    path_traversal: bool = False
 
     def to_dict(self) -> dict:
         return {
             "allowed": self.allowed,
             "reason": self.reason,
             "requires_approval": self.requires_approval,
+            "path_traversal": self.path_traversal,
         }
 
 
@@ -31,14 +33,18 @@ _ROLE_PERMISSIONS: dict[str, list[str]] = {
     "admin": ["safe", "moderate", "dangerous"], # admin can call everything
 }
 
-# ── Injection scan patterns ──
-# HARDCODED_MARKER: MVP Phase 2 injection scan — tune false-positive rate
+# ── Injection scan patterns (block outright) ──
 _INJECTION_PATTERNS: list[re.Pattern] = [
     re.compile(r";\s*(rm|del|shutdown|format|mkfs)", re.I),
     re.compile(r"\|\s*(rm|del|shutdown)", re.I),
     re.compile(r"\$\(.*\)"),                # shell substitution
-    re.compile(r"\.\.(\\|/)"),              # path traversal
 ]
+
+# ── Path traversal pattern (→ requires_approval, not block) ──
+_PATH_TRAVERSAL_PATTERN: re.Pattern = re.compile(r"\.\.(\\|/)")
+
+# ── Parameter keys that accept paths ──
+_PATH_KEYS = frozenset({"path", "pattern", "include", "old_string", "new_string"})
 
 
 class GovernanceGate:
@@ -52,9 +58,11 @@ class GovernanceGate:
         self,
         rate_limit_per_minute: int = 10,
         enable_injection_scan: bool = True,
+        path_traversal_as_approval: bool = True,
     ):
         self._rate_limit_per_minute = rate_limit_per_minute
         self._enable_injection_scan = enable_injection_scan
+        self._path_traversal_as_approval = path_traversal_as_approval
         # Sliding window: {role: [(timestamp, tool_name), ...]}
         self._call_log: dict[str, list[tuple[float, str]]] = defaultdict(list)
 
@@ -101,10 +109,10 @@ class GovernanceGate:
                 reason=f"RATE_LIMIT: role '{caller_role}' exceeded {self._rate_limit_per_minute} calls/min",
             )
 
-        # 3. Injection scan (if enabled)
+        # 3. Injection scan — only for path-like parameters
         if self._enable_injection_scan:
             for key, value in params.items():
-                if isinstance(value, str):
+                if isinstance(value, str) and key in _PATH_KEYS:
                     for pattern in _INJECTION_PATTERNS:
                         if pattern.search(value):
                             return GateResult(
@@ -112,9 +120,19 @@ class GovernanceGate:
                                 reason=f"INJECTION_DETECTED: parameter '{key}' contains dangerous pattern: {pattern.pattern[:60]}",
                             )
 
-        # 4. Approval gate — safe tools don't need approval
-        #    moderate/dangerous tools would require approval in production
-        #    For MVP, only safe tools are available, so no approval needed.
+        # 4. Path traversal scan → requires_approval (not block)
+        if self._enable_injection_scan and self._path_traversal_as_approval:
+            for key, value in params.items():
+                if isinstance(value, str) and key in _PATH_KEYS:
+                    if _PATH_TRAVERSAL_PATTERN.search(value):
+                        return GateResult(
+                            allowed=True,
+                            requires_approval=True,
+                            path_traversal=True,
+                            reason=f"PATH_TRAVERSAL: parameter '{key}' contains '..' — requires approval to access outside workspace",
+                        )
+
+        # 5. Approval gate — moderate/dangerous tools may require approval
         requires_approval = risk_level in ("moderate", "dangerous")
 
         # Record the call for rate limiting

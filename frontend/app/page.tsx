@@ -520,20 +520,33 @@ export default function ChatPage() {
                     }
                     if (evt.type === "tool_requires_approval") {
                       return (
-                        <div key={j} style={{
-                          padding: "10px 14px", borderRadius: 6, marginBottom: 4,
-                          background: "rgba(79,195,247,0.06)", border: "1px solid rgba(79,195,247,0.2)",
-                          fontSize: 13,
-                        }}>
+                        <div key={j} style={
+                          evt.path_traversal
+                            ? { padding: "10px 14px", borderRadius: 6, marginBottom: 4,
+                                background: "rgba(255,165,0,0.08)", border: "1px solid rgba(255,165,0,0.3)",
+                                fontSize: 13 }
+                            : { padding: "10px 14px", borderRadius: 6, marginBottom: 4,
+                                background: "rgba(79,195,247,0.06)", border: "1px solid rgba(79,195,247,0.2)",
+                                fontSize: 13 }
+                        }>
                           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                            <PenLine size={14} color="var(--accent)" />
+                            {evt.path_traversal
+                              ? <AlertTriangle size={14} color="#ffa500" />
+                              : <PenLine size={14} color="var(--accent)" />
+                            }
                             <span style={{ fontWeight: 600, color: "var(--accent)" }}>{evt.name}</span>
                             <span style={{ color: "var(--muted)", fontSize: 12 }}>
                               {JSON.stringify(evt.params || {})}
                             </span>
                           </div>
                           <div style={{ color: "var(--muted)", fontSize: 12, marginBottom: 8 }}>
-                            This tool requires approval — {evt.risk_level} risk level.
+                            {evt.path_traversal
+                              ? `🚧 Path outside workspace — "${evt.params?.path || JSON.stringify(evt.params)}" requires approval to access`
+                              : `This tool requires approval — ${evt.risk_level} risk level.`
+                            }
+                          </div>
+                          <div style={{ color: "#ffa500", fontSize: 12, marginBottom: 8 }}>
+                            {evt.path_traversal ? evt.reason || "" : ""}
                           </div>
                           <div style={{ display: "flex", gap: 8 }}>
                             <button

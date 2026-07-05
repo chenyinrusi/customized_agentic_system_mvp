@@ -34,12 +34,12 @@ class ReadFileTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(self, path: str, max_lines: int = 200) -> ToolResult:
+    async def execute(self, path: str, max_lines: int = 200, _allow_outside: bool = False) -> ToolResult:
         if max_lines < 0:
             return ToolResult(success=False, error="max_lines must be non-negative")
         try:
             resolved = _resolve_path(path, self.workspace)
-            if _is_outside_workspace(resolved, self.workspace):
+            if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
                 return ToolResult(
                     success=False,
                     error=f"POLICY_BLOCK: Path '{path}' is outside workspace ({self.workspace})",
@@ -93,10 +93,10 @@ class ListDirTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(self, path: str = ".") -> ToolResult:
+    async def execute(self, path: str = ".", _allow_outside: bool = False) -> ToolResult:
         try:
             resolved = _resolve_path(path, self.workspace)
-            if _is_outside_workspace(resolved, self.workspace):
+            if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
                 return ToolResult(
                     success=False,
                     error=f"POLICY_BLOCK: Path '{path}' is outside workspace ({self.workspace})",
@@ -158,7 +158,7 @@ class SearchContentTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(self, pattern: str, path: str = ".", include: str = "", max_results: int = 50) -> ToolResult:
+    async def execute(self, pattern: str, path: str = ".", include: str = "", max_results: int = 50, _allow_outside: bool = False) -> ToolResult:
         import re
 
         try:
@@ -168,7 +168,7 @@ class SearchContentTool(BaseTool):
 
         try:
             resolved = _resolve_path(path, self.workspace)
-            if _is_outside_workspace(resolved, self.workspace):
+            if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
                 return ToolResult(
                     success=False,
                     error=f"POLICY_BLOCK: Path '{path}' is outside workspace ({self.workspace})",

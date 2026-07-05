@@ -330,12 +330,13 @@ async def chat_stream(req: ChatRequest):
                                 "params": params,
                                 "thread_id": thread_id,
                                 "timestamp": time.time(),
+                                "allow_outside": result.path_traversal,
                             }
                             audit.log(ToolAuditEvent(
                                 tool_name=tool_name,
                                 params=params,
                                 decision="pending_approval",
-                                reason="Requires user approval",
+                                reason=f"{'PATH_TRAVERSAL' if result.path_traversal else 'WRITE_TOOL'} — requires user approval",
                                 duration_ms=duration,
                                 caller_role="user",
                             ))
@@ -345,7 +346,9 @@ async def chat_stream(req: ChatRequest):
                                 "name": tool_name,
                                 "params": params,
                                 "risk_level": tool.risk_level,
-                                "policy": f"Write tools require approval (current mode: {settings.tool_write_mode})",
+                                "path_traversal": result.path_traversal,
+                                "reason": result.reason,
+                                "policy": f"Path traversal detected — needs approval to access outside workspace" if result.path_traversal else f"Write tools require approval (current mode: {settings.tool_write_mode})",
                             })
                             # Add assistant tool_call message so LLM knows the call was made
                             asst_tc = {
@@ -502,8 +505,9 @@ async def approve_tool(req: ToolApprovalRequest):
 
     # Execute the approved tool
     registry = _get_tool_registry()
+    allow_outside = pending.get("allow_outside", False)
     t0 = time.monotonic()
-    result = await registry.execute(tool_name, params)
+    result = await registry.execute(tool_name, params, allow_outside=allow_outside)
     duration = (time.monotonic() - t0) * 1000
 
     TOOL_CALLS_TOTAL.labels(tool=tool_name, decision="approved").inc()

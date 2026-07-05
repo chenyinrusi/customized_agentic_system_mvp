@@ -20,6 +20,7 @@ export interface ToolCallEvent {
   id?: string;
   risk_level?: string;
   policy?: string;
+  path_traversal?: boolean;
 }
 
 // ── Chat Settings (v0.3.0) ──

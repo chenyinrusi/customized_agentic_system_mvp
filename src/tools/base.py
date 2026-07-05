@@ -72,12 +72,18 @@ class ToolRegistry:
         """Return all tool definitions in LLM-compatible format."""
         return [t.to_definition() for t in self._tools.values()]
 
-    async def execute(self, name: str, args: dict[str, Any]) -> ToolResult:
-        """Execute a tool by name with arguments."""
+    async def execute(self, name: str, args: dict[str, Any], allow_outside: bool = False) -> ToolResult:
+        """Execute a tool by name with arguments.
+
+        Args:
+            allow_outside: If True, inject _allow_outside flag to skip workspace boundary checks.
+                           Never sourced from LLM-provided args — only from the caller.
+        """
         tool = self._tools.get(name)
         if tool is None:
             return ToolResult(success=False, error=f"Unknown tool: {name}")
         try:
-            return await tool.execute(**args)
+            safe_args = {k: v for k, v in args.items() if k != "_allow_outside"}
+            return await tool.execute(**safe_args, _allow_outside=allow_outside)
         except Exception as e:
             return ToolResult(success=False, error=f"{type(e).__name__}: {e}")
