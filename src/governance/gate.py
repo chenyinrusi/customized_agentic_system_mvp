@@ -5,6 +5,7 @@ import re
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Optional
 
 
@@ -53,6 +54,35 @@ _ABSOLUTE_PATH_PATTERNS: list[re.Pattern] = [
 _PATH_KEYS = frozenset({"path", "pattern", "include", "old_string", "new_string"})
 
 
+def _is_path_under_trusted(path_str: str, trusted_paths: set[str]) -> bool:
+    """Check if path_str is equal to or under any of the trusted directory paths."""
+    try:
+        p = Path(path_str).resolve()
+    except Exception:
+        return False
+    for tp_str in trusted_paths:
+        tp = Path(tp_str)
+        try:
+            p.relative_to(tp)
+            return True
+        except ValueError:
+            try:
+                p.parent.relative_to(tp)
+                return True
+            except ValueError:
+                pass
+    return False
+
+
+def _any_path_in_params_trusted(params: dict[str, Any], trusted_paths: set[str]) -> bool:
+    """Check if any path-like parameter value falls under a trusted path."""
+    for key, value in params.items():
+        if isinstance(value, str) and key in _PATH_KEYS:
+            if _is_path_under_trusted(value, trusted_paths):
+                return True
+    return False
+
+
 class GovernanceGate:
     """Tool call governance gate — RBAC + rate limiting + injection scan + approval gate.
 
@@ -79,6 +109,7 @@ class GovernanceGate:
         risk_level: str = "safe",
         caller_role: str = "user",
         write_mode: str = "block",
+        trusted_paths: set[str] | None = None,
     ) -> GateResult:
         """Run all governance checks. Order matters — cheapest checks first.
 
@@ -127,7 +158,9 @@ class GovernanceGate:
                             )
 
         # 4. Path traversal scan → requires_approval (not block)
-        if self._enable_injection_scan and self._path_traversal_as_approval:
+        #    Trusted paths bypass path_traversal checks entirely
+        has_trusted_path = trusted_paths and _any_path_in_params_trusted(params, trusted_paths)
+        if not has_trusted_path and self._enable_injection_scan and self._path_traversal_as_approval:
             for key, value in params.items():
                 if isinstance(value, str) and key in _PATH_KEYS:
                     # 4a. Relative path traversal (../ or ..\)
@@ -149,7 +182,11 @@ class GovernanceGate:
                             )
 
         # 5. Approval gate — moderate/dangerous tools may require approval
-        requires_approval = risk_level in ("moderate", "dangerous")
+        #    When a trusted path is involved, moderate tools are also trusted
+        if has_trusted_path:
+            requires_approval = risk_level in ("dangerous",)
+        else:
+            requires_approval = risk_level in ("moderate", "dangerous")
 
         # Record the call for rate limiting
         self._call_log[caller_role].append((now, tool_name))

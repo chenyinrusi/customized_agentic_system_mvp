@@ -68,6 +68,12 @@ _audit: AuditLogger | None = None
 _pending_approvals: dict[str, dict] = {}
 _PENDING_TTL_SECONDS = 300  # 5 minutes before stale approvals expire
 
+# Path trust cache: once a user approves an outside-workspace path, subsequent calls
+# under that directory skip path-traversal and moderate-tool approvals.
+# {normalized_absolute_path_str: expires_at_epoch}
+_trusted_paths: dict[str, float] = {}
+_TRUSTED_PATH_TTL_SECONDS = 300  # 5 minutes
+
 
 def _cleanup_stale_approvals():
     """Remove pending approvals older than the TTL."""
@@ -78,6 +84,48 @@ def _cleanup_stale_approvals():
     ]
     for k in stale:
         _pending_approvals.pop(k, None)
+
+
+def _record_trusted_paths(params: dict, workspace: str = ".") -> None:
+    """Extract file/directory paths from tool params and record them as trusted."""
+    from pathlib import Path as _Path
+    from src.tools.path_utils import resolve_path
+
+    now = time.time()
+    ws = _Path(workspace).resolve()
+    for key, value in params.items():
+        if not isinstance(value, str):
+            continue
+        # Only record values that look like absolute/outside-workspace paths
+        p = _Path(value)
+        if p.is_absolute():
+            try:
+                resolved = p.resolve(strict=False)
+                _trusted_paths[str(resolved)] = now + _TRUSTED_PATH_TTL_SECONDS
+            except Exception:
+                pass
+        elif ".." in value:
+            # Record the resolved path as trusted
+            try:
+                resolved = resolve_path(value, ws, allow_outside=True)
+                _trusted_paths[str(resolved)] = now + _TRUSTED_PATH_TTL_SECONDS
+            except Exception:
+                pass
+
+
+def _get_active_trusted_paths() -> set[str]:
+    """Return the set of currently-active (non-expired) trusted paths."""
+    now = time.time()
+    active: set[str] = set()
+    expired: list[str] = []
+    for path_str, expires in _trusted_paths.items():
+        if now > expires:
+            expired.append(path_str)
+        else:
+            active.add(path_str)
+    for path_str in expired:
+        _trusted_paths.pop(path_str, None)
+    return active
 
 
 def _get_tool_registry() -> ToolRegistry:
@@ -304,6 +352,7 @@ async def chat_stream(req: ChatRequest):
                                 risk_level=tool.risk_level,
                                 caller_role="user",
                                 write_mode=settings.tool_write_mode,
+                                trusted_paths=_get_active_trusted_paths(),
                             )
                         duration = (time.monotonic() - t0) * 1000
 
@@ -511,6 +560,11 @@ async def approve_tool(req: ToolApprovalRequest):
     # Execute the approved tool
     registry = _get_tool_registry()
     allow_outside = pending.get("allow_outside", False)
+
+    # If user approved an outside-workspace path, record it as trusted
+    if allow_outside:
+        _record_trusted_paths(params)
+
     t0 = time.monotonic()
     result = await registry.execute(tool_name, params, allow_outside=allow_outside)
     duration = (time.monotonic() - t0) * 1000
