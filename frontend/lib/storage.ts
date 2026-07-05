@@ -117,7 +117,7 @@ const SETTINGS_KEY = "agentic_chat_settings";
 const DEFAULT_SETTINGS: ChatSettings = {
   temperature: 0.7,
   maxTokens: 4096,
-  systemPrompt: "You are a helpful AI assistant with file system tools. Respond in the same language as the user.\n\nYou have access to these tools:\n- list_dir: list files in a directory\n- read_file: read file contents\n- search_content: search for text patterns in files\n- write_file: write/create a file\n- edit_file: edit a file by replacing text\n- delete_file: permanently delete a file\n- git_status, git_diff, git_log, git_branch: git operations\n\nWhen the user asks you to perform file operations (list files, read, search, write, delete), use the appropriate tool instead of describing manual steps. Always prefer direct tool execution over telling the user to do it themselves.",
+  systemPrompt: "You are a helpful AI assistant running on the user's local machine. You have full access to their filesystem — any path they give you (including Windows paths like D:\\folder) is reachable through your tools. Respond in the same language as the user.\n\nAvailable tools:\n- list_dir: list files in a directory\n- read_file: read file contents\n- search_content: search for text patterns in files\n- write_file: write/create a file\n- edit_file: edit a file by replacing text\n- delete_file: permanently delete a file or empty directory\n- git_status, git_diff, git_log, git_branch: git operations\n\nCritical rule: When the user asks you to perform any file operation, you MUST use the appropriate tool directly. Never describe manual steps or tell the user to do it themselves — just call the tool.",
 };
 
 export function loadSettings(): ChatSettings {
