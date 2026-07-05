@@ -5,7 +5,7 @@ import json
 import time
 import uuid
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from sse_starlette.sse import EventSourceResponse
 from loguru import logger
 
@@ -16,7 +16,7 @@ from src.tools import (
     GitStatusTool, GitDiffTool, GitLogTool, GitBranchTool,
     WriteFileTool, EditFileTool,
 )
-from src.governance import GovernanceGate, AuditLogger, ToolAuditEvent
+from src.governance import GovernanceGate, AuditLogger, ToolAuditEvent, GateResult
 from src.utils.metrics import TOOL_CALLS_TOTAL
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -31,6 +31,20 @@ class ChatRequest(BaseModel):
     max_tokens: int = 4096
     history: list[dict] = []
 
+    @field_validator("temperature")
+    @classmethod
+    def validate_temperature(cls, v: float) -> float:
+        if v < 0.0 or v > 2.0:
+            raise ValueError(f"temperature must be in [0.0, 2.0], got {v}")
+        return v
+
+    @field_validator("max_tokens")
+    @classmethod
+    def validate_max_tokens(cls, v: int) -> int:
+        if v < 1 or v > 32768:
+            raise ValueError(f"max_tokens must be in [1, 32768], got {v}")
+        return v
+
 
 class ToolApprovalRequest(BaseModel):
     tool_call_id: str
@@ -44,6 +58,18 @@ _gate: GovernanceGate | None = None
 _audit: AuditLogger | None = None
 # Pending tool approvals: {tool_call_id: {tool_name, params, thread_id, ...}}
 _pending_approvals: dict[str, dict] = {}
+_PENDING_TTL_SECONDS = 300  # 5 minutes before stale approvals expire
+
+
+def _cleanup_stale_approvals():
+    """Remove pending approvals older than the TTL."""
+    now = time.time()
+    stale = [
+        k for k, v in _pending_approvals.items()
+        if now - v.get("timestamp", 0) > _PENDING_TTL_SECONDS
+    ]
+    for k in stale:
+        _pending_approvals.pop(k, None)
 
 
 def _get_tool_registry() -> ToolRegistry:
@@ -106,12 +132,11 @@ def _build_messages(req: ChatRequest) -> list[Message]:
     return flat
 
 
-def _should_skip_governance(tool_name: str) -> bool:
-    """Check if governance should be skipped for this tool in 'on' mode."""
+def _should_skip_governance(risk_level: str) -> bool:
+    """Check if governance should be skipped for this tool in 'on' mode.
+    Uses risk_level instead of hardcoded tool names to support future write tools."""
     if settings.tool_write_mode == "on":
-        # In 'on' mode, write tools bypass RBAC
-        if tool_name in ("write_file", "edit_file"):
-            return True
+        return risk_level in ("moderate", "dangerous")
     return False
 
 
@@ -158,6 +183,9 @@ async def chat_stream(req: ChatRequest):
     thread_id = str(uuid.uuid4())[:8]
 
     async def event_generator():
+        # ── Cleanup stale approvals on each chat ──
+        _cleanup_stale_approvals()
+
         # ── Build messages ──
         messages = _build_messages(req)
 
@@ -200,9 +228,9 @@ async def chat_stream(req: ChatRequest):
                         # ── Governance check ──
                         t0 = time.monotonic()
 
-                        # In 'on' mode, skip governance for write tools
-                        if _should_skip_governance(tool_name):
-                            result = type("GateResult", (), {"allowed": True, "requires_approval": False, "reason": ""})()
+                        # In 'on' mode, moderate/dangerous tools bypass governance
+                        if _should_skip_governance(tool.risk_level):
+                            result = GateResult(allowed=True, requires_approval=False, reason="")
                         else:
                             result = gate.check(
                                 tool_name=tool_name,
