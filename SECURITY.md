@@ -20,8 +20,9 @@ This is an **autonomous agent system** that can call AI APIs. Treat every deploy
 ### Built-in protections (v0.2.0+)
 
 - **Governance Gate**: every tool call runs through RBAC + rate limiting + injection scan
-- **Path Jail**: `read_file` / `list_dir` reject absolute paths and `..` traversal
-- **Audit Log**: all tool calls recorded in `logs/audit.jsonl` with timestamp, decision, duration
+- **Path Jail**: `read_file` / `list_dir` / `git_*` reject absolute paths, `..` traversal, and paths outside workspace
+- **Audit Log**: all tool calls recorded in `logs/audit.jsonl` with timestamp, decision, duration. **Note:** tool parameters are recorded verbatim — do not pass secrets as tool arguments.
+- **API Key Redaction**: LLM error messages are sanitized before logging to prevent accidental key leakage
 - **Rate Limit**: max 10 tool calls/minute per user (configurable via `GOVERNANCE_RATE_LIMIT` in `.env`)
 
 ## Reporting a vulnerability

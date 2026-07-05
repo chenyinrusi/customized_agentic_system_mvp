@@ -8,7 +8,7 @@
 
 | 软件 | 最低版本 | 检查命令 | 下载 |
 |------|---------|---------|------|
-| Python | 3.11+ | `python --version` | [python.org](https://www.python.org/downloads/) |
+| Python | 3.10+ | `python --version` | [python.org](https://www.python.org/downloads/) |
 | Node.js | 18+ | `node --version` | [nodejs.org](https://nodejs.org/) |
 | npm | 9+ | `npm --version` | 随 Node.js 自带 |
 | Git | 任意 | `git --version` | [git-scm.com](https://git-scm.com/) |
@@ -166,7 +166,7 @@ Stats 页面显示所有 LLM 调用的数据统计，每当你通过 Chat 发送
 ## 常见问题
 
 ### pip install 报错
-确保 Python 版本 ≥ 3.11。Windows 上如果遇到 Visual C++ 编译错误，安装 [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)。
+确保 Python 版本 ≥ 3.10。Windows 上如果遇到 Visual C++ 编译错误，安装 [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)。
 
 ### npm install 报错
 确保 Node.js 版本 ≥ 18。如果网络慢可以试试设置淘宝镜像：

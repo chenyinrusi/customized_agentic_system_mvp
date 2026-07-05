@@ -6,7 +6,7 @@
 
 | Metric | Value |
 |--------|-------|
-| Python | 3.11+ |
+| Python | 3.10+ |
 | Frontend | Next.js 14 + TypeScript |
 | LLM Providers | DeepSeek / OpenAI / Gemini / Ollama |
 | License | MIT |

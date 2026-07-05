@@ -40,10 +40,10 @@ def _get_tool_registry() -> ToolRegistry:
         r.register(ReadFileTool(workspace="."))
         r.register(ListDirTool(workspace="."))
         r.register(SearchContentTool(workspace="."))
-        r.register(GitStatusTool())
-        r.register(GitDiffTool())
-        r.register(GitLogTool())
-        r.register(GitBranchTool())
+        r.register(GitStatusTool(workspace="."))
+        r.register(GitDiffTool(workspace="."))
+        r.register(GitLogTool(workspace="."))
+        r.register(GitBranchTool(workspace="."))
         _tool_registry = r
     return _tool_registry
 
@@ -142,7 +142,7 @@ async def chat_stream(req: ChatRequest):
                         max_tokens=req.max_tokens,
                     )
                 except Exception as e:
-                    logger.error(f"LLM chat error (round {round_idx}): {e}")
+                    _safe_log_error(f"LLM chat error (round {round_idx})", e)
                     yield {"event": "error", "data": json.dumps({"error": str(e)})}
                     return
 
@@ -256,7 +256,7 @@ async def chat_stream(req: ChatRequest):
                                 full += chunk
                                 yield {"event": "text", "data": json.dumps({"content": chunk})}
                     except Exception as e:
-                        logger.error(f"Stream error: {e}")
+                        _safe_log_error("Stream error", e)
                         yield {"event": "error", "data": json.dumps({"error": str(e)})}
                         return
                     yield {"event": "done", "data": json.dumps({"content": full})}
@@ -279,7 +279,7 @@ async def chat_stream(req: ChatRequest):
                             full += chunk
                             yield {"event": "text", "data": json.dumps({"content": chunk})}
                 except Exception as e:
-                    logger.error(f"Stream error: {e}")
+                    _safe_log_error("Stream error", e)
                     yield {"event": "error", "data": json.dumps({"error": str(e)})}
                     return
                 yield {"event": "done", "data": json.dumps({"content": full})}
@@ -289,6 +289,16 @@ async def chat_stream(req: ChatRequest):
         yield {"event": "error", "data": json.dumps({"error": f"Tool call loop exceeded {max_rounds} rounds"})}
 
     return EventSourceResponse(event_generator())
+
+
+def _safe_log_error(msg: str, exc: Exception) -> None:
+    """Log error without leaking API keys from exception messages."""
+    safe = str(exc)
+    # Strip potential API key patterns (sk-..., AIza..., etc.)
+    import re as _re
+    safe = _re.sub(r'(sk-[A-Za-z0-9_-]{10,})', 'sk-***REDACTED***', safe)
+    safe = _re.sub(r'(AIza[A-Za-z0-9_-]{20,})', 'AIza***REDACTED***', safe)
+    logger.error(f"{msg}: {safe}")
 
 
 def _make_tool_event(event_type: str, data: dict) -> dict:

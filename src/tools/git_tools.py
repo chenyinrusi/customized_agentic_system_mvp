@@ -7,6 +7,23 @@ from pathlib import Path
 from .base import BaseTool, ToolResult
 
 
+def _resolve_path(path: str, workspace: Path) -> Path:
+    """Resolve a path relative to workspace, rejecting absolute paths."""
+    p = Path(path)
+    if p.is_absolute():
+        raise ValueError(f"Absolute paths not allowed: {path}")
+    return (workspace / p).resolve(strict=False)
+
+
+def _is_outside_workspace(path: Path, workspace: Path) -> bool:
+    """Check whether path falls outside the workspace."""
+    try:
+        path.resolve().relative_to(workspace.resolve())
+        return False
+    except (ValueError, OSError):
+        return True
+
+
 def _run_git(args: list[str], cwd: str = ".") -> tuple[str, str, int]:
     """Run a git command and return (stdout, stderr, returncode)."""
     try:
@@ -44,8 +61,21 @@ class GitStatusTool(BaseTool):
         },
     }
 
+    def __init__(self, workspace: str = "."):
+        self.workspace = Path(workspace).resolve()
+
     async def execute(self, path: str = ".") -> ToolResult:
-        stdout, stderr, rc = _run_git(["status", "--porcelain"], cwd=path)
+        try:
+            resolved = _resolve_path(path, self.workspace)
+            if _is_outside_workspace(resolved, self.workspace):
+                return ToolResult(
+                    success=False,
+                    error=f"POLICY_BLOCK: Path '{path}' is outside workspace ({self.workspace})",
+                )
+        except ValueError as e:
+            return ToolResult(success=False, error=str(e))
+
+        stdout, stderr, rc = _run_git(["status", "--porcelain"], cwd=str(resolved))
         if rc != 0:
             return ToolResult(success=False, error=stderr.strip() or "Git status failed")
 
@@ -76,10 +106,23 @@ class GitLogTool(BaseTool):
         },
     }
 
+    def __init__(self, workspace: str = "."):
+        self.workspace = Path(workspace).resolve()
+
     async def execute(self, count: int = 10, path: str = ".") -> ToolResult:
+        try:
+            resolved = _resolve_path(path, self.workspace)
+            if _is_outside_workspace(resolved, self.workspace):
+                return ToolResult(
+                    success=False,
+                    error=f"POLICY_BLOCK: Path '{path}' is outside workspace ({self.workspace})",
+                )
+        except ValueError as e:
+            return ToolResult(success=False, error=str(e))
+
         stdout, stderr, rc = _run_git(
             ["log", f"--max-count={count}", "--oneline", "--no-decorate"],
-            cwd=path,
+            cwd=str(resolved),
         )
         if rc != 0:
             return ToolResult(success=False, error=stderr.strip() or "Git log failed")
@@ -111,11 +154,24 @@ class GitDiffTool(BaseTool):
         },
     }
 
+    def __init__(self, workspace: str = "."):
+        self.workspace = Path(workspace).resolve()
+
     async def execute(self, path: str = ".", stat: bool = True) -> ToolResult:
+        try:
+            resolved = _resolve_path(path, self.workspace)
+            if _is_outside_workspace(resolved, self.workspace):
+                return ToolResult(
+                    success=False,
+                    error=f"POLICY_BLOCK: Path '{path}' is outside workspace ({self.workspace})",
+                )
+        except ValueError as e:
+            return ToolResult(success=False, error=str(e))
+
         args = ["diff"]
         if stat:
             args.append("--stat")
-        stdout, stderr, rc = _run_git(args, cwd=path)
+        stdout, stderr, rc = _run_git(args, cwd=str(resolved))
         if rc != 0:
             return ToolResult(success=False, error=stderr.strip() or "Git diff failed")
 
@@ -141,8 +197,21 @@ class GitBranchTool(BaseTool):
         },
     }
 
+    def __init__(self, workspace: str = "."):
+        self.workspace = Path(workspace).resolve()
+
     async def execute(self, path: str = ".") -> ToolResult:
-        stdout, stderr, rc = _run_git(["branch", "--list"], cwd=path)
+        try:
+            resolved = _resolve_path(path, self.workspace)
+            if _is_outside_workspace(resolved, self.workspace):
+                return ToolResult(
+                    success=False,
+                    error=f"POLICY_BLOCK: Path '{path}' is outside workspace ({self.workspace})",
+                )
+        except ValueError as e:
+            return ToolResult(success=False, error=str(e))
+
+        stdout, stderr, rc = _run_git(["branch", "--list"], cwd=str(resolved))
         if rc != 0:
             return ToolResult(success=False, error=stderr.strip() or "Git branch failed")
 
