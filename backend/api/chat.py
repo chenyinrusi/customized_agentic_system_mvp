@@ -212,8 +212,8 @@ _PROVIDER_CONFIGS: dict[str, dict] = {
 # Each filter receives an openai.Model object (with .id, .object etc.)
 _MODEL_FILTERS: dict[str, Callable] = {
     "deepseek": lambda m: m.id.startswith("deepseek") and "embed" not in m.id,
-    "openai":   lambda m: any(kw in m.id for kw in ["gpt", "o1", "o3"]) and "instruct" not in m.id and "realtime" not in m.id,
-    "gemini":   lambda m: m.id.startswith("gemini"),
+    "openai": lambda m: any(kw in m.id for kw in ["gpt", "o1", "o3"]) and "instruct" not in m.id and "realtime" not in m.id,  # noqa: E501
+    "gemini": lambda m: m.id.startswith("gemini"),
 }
 
 # Fallback list when the API returns no chat models (e.g. unsupported endpoint)
@@ -348,9 +348,9 @@ async def chat_stream(req: ChatRequest):
                             # Still check if the path is outside workspace (needed for allow_outside)
                             _outside = bool(_get_active_trusted_paths() and any(
                                 isinstance(v, str) and v and (v[0] == "/" or (len(v) >= 2 and v[1] == ":"))
-                                for k, v in params.items() if k in {"path", "pattern", "include", "old_string", "new_string"}
+                                for k, v in params.items() if k in {"path", "pattern", "include", "old_string", "new_string"}  # noqa: E501
                             ))
-                            result = GateResult(allowed=True, requires_approval=False, reason="", path_traversal=_outside)
+                            result = GateResult(allowed=True, requires_approval=False, reason="", path_traversal=_outside)  # noqa: E501
                         else:
                             result = gate.check(
                                 tool_name=tool_name,
@@ -394,7 +394,7 @@ async def chat_stream(req: ChatRequest):
                                 tool_name=tool_name,
                                 params=params,
                                 decision="pending_approval",
-                                reason=f"{'PATH_TRAVERSAL' if result.path_traversal else 'WRITE_TOOL'} — requires user approval",
+                                reason=f"{'PATH_TRAVERSAL' if result.path_traversal else 'WRITE_TOOL'} — requires user approval",  # noqa: E501
                                 duration_ms=duration,
                                 caller_role="user",
                             ))
@@ -406,7 +406,7 @@ async def chat_stream(req: ChatRequest):
                                 "risk_level": tool.risk_level,
                                 "path_traversal": result.path_traversal,
                                 "reason": result.reason,
-                                "policy": "Path traversal detected — needs approval to access outside workspace" if result.path_traversal else f"Write tools require approval (current mode: {settings.tool_write_mode})",
+                                "policy": "Path traversal detected — needs approval to access outside workspace" if result.path_traversal else f"Write tools require approval (current mode: {settings.tool_write_mode})",  # noqa: E501
                             })
                             # Add assistant tool_call message so LLM knows the call was made
                             asst_tc = {
@@ -481,7 +481,7 @@ async def chat_stream(req: ChatRequest):
                         ))
                         messages.append(Message(
                             role=Role.TOOL,
-                            content=json.dumps(tool_result.data, ensure_ascii=False) if tool_result.success else tool_result.error,
+                            content=json.dumps(tool_result.data, ensure_ascii=False) if tool_result.success else tool_result.error,  # noqa: E501
                             tool_call_id=tc_id,
                         ))
 

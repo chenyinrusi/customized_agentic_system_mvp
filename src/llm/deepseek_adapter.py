@@ -28,7 +28,7 @@ class DeepSeekAdapter(BaseLLM):
             raise type(e)(f"[{e.status_code}] {e.message}", response=e.response, body=e.body) from e
 
         choice = resp.choices[0]
-        reasoning = getattr(choice.message, "reasoning_content", None) if hasattr(choice.message, "reasoning_content") else None
+        reasoning = getattr(choice.message, "reasoning_content", None) if hasattr(choice.message, "reasoning_content") else None  # noqa: E501
         tool_calls = self._parse_tool_calls(choice)
 
         result = LLMResponse(
@@ -36,7 +36,7 @@ class DeepSeekAdapter(BaseLLM):
             reasoning_content=reasoning,
             tool_calls=tool_calls,
             finish_reason=choice.finish_reason or "stop",
-            usage={"prompt": resp.usage.prompt_tokens, "completion": resp.usage.completion_tokens} if resp.usage else {},
+            usage={"prompt": resp.usage.prompt_tokens, "completion": resp.usage.completion_tokens} if resp.usage else {},  # noqa: E501
         )
         self._record_usage(result, (time.monotonic() - t0) * 1000)
         return result

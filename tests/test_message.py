@@ -34,7 +34,7 @@ class TestMessage:
         assert msg.content == "Hi there"
 
     def test_assistant_with_tool_calls(self):
-        msg = Message.assistant("", tool_calls=[{"id": "1", "type": "function", "function": {"name": "test", "arguments": "{}"}}])
+        msg = Message.assistant("", tool_calls=[{"id": "1", "type": "function", "function": {"name": "test", "arguments": "{}"}}])  # noqa: E501
         assert msg.tool_calls is not None
         assert len(msg.tool_calls) == 1
 
@@ -44,7 +44,7 @@ class TestMessage:
         assert d == {"role": "user", "content": "Hello"}
 
     def test_to_dict_with_tool_calls(self):
-        msg = Message(role=Role.ASSISTANT, content="", tool_calls=[{"id": "1", "type": "function", "function": {"name": "f", "arguments": {}}}])
+        msg = Message(role=Role.ASSISTANT, content="", tool_calls=[{"id": "1", "type": "function", "function": {"name": "f", "arguments": {}}}])  # noqa: E501
         d = msg.to_dict()
         assert d["role"] == "assistant"
         assert "tool_calls" in d

@@ -93,7 +93,7 @@ class GitLogTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(self, count: int = 10, path: str = ".", _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]
+    async def execute(self, count: int = 10, path: str = ".", _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]  # noqa: E501
         if count <= 0:
             return ToolResult(success=False, error="count must be positive")
         try:
@@ -143,7 +143,7 @@ class GitDiffTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(self, path: str = ".", stat: bool = True, _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]
+    async def execute(self, path: str = ".", stat: bool = True, _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]  # noqa: E501
         try:
             resolved = _resolve_path(path, self.workspace, allow_outside=_allow_outside)
             if not _allow_outside and _is_outside_workspace(resolved, self.workspace):

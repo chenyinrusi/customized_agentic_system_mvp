@@ -33,7 +33,7 @@ class WriteFileTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(self, path: str, content: str = "", _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]
+    async def execute(self, path: str, content: str = "", _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]  # noqa: E501
         try:
             resolved = _resolve_path(path, self.workspace, allow_outside=_allow_outside)
             if not _allow_outside and _is_outside_workspace(resolved, self.workspace):
@@ -64,7 +64,7 @@ class EditFileTool(BaseTool):
     """Edit lines in a file using old→new string replacement."""
 
     name = "edit_file"
-    description = "Replace text in a file. Searches for `old_string` and replaces with `new_string`. Only replaces the first occurrence."
+    description = "Replace text in a file. Searches for `old_string` and replaces with `new_string`. Only replaces the first occurrence."  # noqa: E501
     risk_level = "moderate"
     role_required = "developer"
     idempotent = False

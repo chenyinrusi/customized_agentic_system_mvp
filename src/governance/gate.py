@@ -27,11 +27,11 @@ class GateResult:
 
 
 # ── RBAC permissions matrix ──
-# HARDCODED_MARKER: MVP Phase 2 — 3 roles, tool risk-level based access
+# HARDCODED_MARKER: MVP Phase 2 — 3 roles, tool risk-level based access  # noqa: E501
 _ROLE_PERMISSIONS: dict[str, list[str]] = {
     "user": ["safe"],                          # user can only call safe tools
     "developer": ["safe", "moderate"],          # developer can call safe + moderate
-    "admin": ["safe", "moderate", "dangerous"], # admin can call everything
+    "admin": ["safe", "moderate", "dangerous"],  # admin can call everything
 }
 
 # ── Injection scan patterns (block outright) ──
@@ -154,7 +154,7 @@ class GovernanceGate:
                         if pattern.search(value):
                             return GateResult(
                                 allowed=False,
-                                reason=f"INJECTION_DETECTED: parameter '{key}' contains dangerous pattern: {pattern.pattern[:60]}",
+                                reason=f"INJECTION_DETECTED: parameter '{key}' contains dangerous pattern: {pattern.pattern[:60]}",  # noqa: E501
                             )
 
         # 4. Path traversal scan → requires_approval (not block)
@@ -169,7 +169,7 @@ class GovernanceGate:
                             allowed=True,
                             requires_approval=True,
                             path_traversal=True,
-                            reason=f"PATH_TRAVERSAL: parameter '{key}' contains '..' — requires approval to access outside workspace",
+                            reason=f"PATH_TRAVERSAL: parameter '{key}' contains '..' — requires approval to access outside workspace",  # noqa: E501
                         )
                     # 4b. Absolute path (D:\ or /etc/...)
                     for pat in _ABSOLUTE_PATH_PATTERNS:
@@ -178,7 +178,7 @@ class GovernanceGate:
                                 allowed=True,
                                 requires_approval=True,
                                 path_traversal=True,
-                                reason=f"PATH_TRAVERSAL: parameter '{key}' is an absolute path ({value[:80]}) — requires approval to access outside workspace",
+                                reason=f"PATH_TRAVERSAL: parameter '{key}' is an absolute path ({value[:80]}) — requires approval to access outside workspace",  # noqa: E501
                             )
 
         # 5. Approval gate — moderate/dangerous tools may require approval

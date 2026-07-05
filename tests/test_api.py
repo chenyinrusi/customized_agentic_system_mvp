@@ -191,7 +191,7 @@ class TestStatsEndpoints:
         monkeypatch.setattr(stats_mod, "_stats_path", lambda: empty)
 
         for url in ["/stats/summary", "/stats/filters", "/stats/sessions",
-                     "/stats/trends", "/stats/budget"]:
+                    "/stats/trends", "/stats/budget"]:
             resp = client.get(url)
             assert resp.status_code == 200, f"{url} should return 200"
             assert isinstance(resp.json(), dict), f"{url} should return json"

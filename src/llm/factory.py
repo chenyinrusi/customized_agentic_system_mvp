@@ -43,7 +43,7 @@ def _lazy_load():
             pass
 
 
-def create_llm(provider: str, model: Optional[str] = None, api_key: Optional[str] = None, stats_tracker: Any = None, **kwargs) -> BaseLLM:
+def create_llm(provider: str, model: Optional[str] = None, api_key: Optional[str] = None, stats_tracker: Any = None, **kwargs) -> BaseLLM:  # noqa: E501
     try:
         pe = LLMProvider(provider.lower())
     except ValueError:
@@ -54,7 +54,7 @@ def create_llm(provider: str, model: Optional[str] = None, api_key: Optional[str
         raise RuntimeError(f"No adapter for {provider}")
 
     if model is None:
-        defaults = {LLMProvider.DEEPSEEK: "deepseek-v4-flash", LLMProvider.OPENAI: "gpt-4o", LLMProvider.GEMINI: "gemini-2.5-flash"}
+        defaults = {LLMProvider.DEEPSEEK: "deepseek-v4-flash", LLMProvider.OPENAI: "gpt-4o", LLMProvider.GEMINI: "gemini-2.5-flash"}  # noqa: E501
         model = defaults[pe]
 
     if not api_key and pe != LLMProvider.OLLAMA:

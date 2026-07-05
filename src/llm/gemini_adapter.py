@@ -35,7 +35,7 @@ class GeminiAdapter(BaseLLM):
             content=choice.message.content or "",
             tool_calls=tool_calls,
             finish_reason=choice.finish_reason or "stop",
-            usage={"prompt": resp.usage.prompt_tokens, "completion": resp.usage.completion_tokens} if resp.usage else {},
+            usage={"prompt": resp.usage.prompt_tokens, "completion": resp.usage.completion_tokens} if resp.usage else {},  # noqa: E501
         )
         self._record_usage(result, (time.monotonic() - t0) * 1000)
         return result

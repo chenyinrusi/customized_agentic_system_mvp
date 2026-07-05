@@ -9,7 +9,7 @@ def setup_logging(level: str = "INFO", log_file: str = "logs/agent.log") -> None
     loguru_logger.add(
         sys.stderr,
         level=level.upper(),
-        format="<green>{time:HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan> | <level>{message}</level>",
+        format="<green>{time:HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan> | <level>{message}</level>",  # noqa: E501
         colorize=True,
     )
     log_path = Path(log_file)

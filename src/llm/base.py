@@ -100,7 +100,7 @@ class BaseLLM(ABC):
         parsed: list[dict[str, Any]] = []
         for tc in raw_calls:
             try:
-                args = _json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else tc.function.arguments
+                args = _json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else tc.function.arguments  # noqa: E501
             except (_json.JSONDecodeError, TypeError):
                 args = {"_raw": tc.function.arguments}
             parsed.append({

@@ -33,7 +33,7 @@ class ReadFileTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(self, path: str, max_lines: int = 200, _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]
+    async def execute(self, path: str, max_lines: int = 200, _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]  # noqa: E501
         if max_lines < 0:
             return ToolResult(success=False, error="max_lines must be non-negative")
         try:
@@ -157,7 +157,7 @@ class SearchContentTool(BaseTool):
     def __init__(self, workspace: str = "."):
         self.workspace = Path(workspace).resolve()
 
-    async def execute(self, pattern: str, path: str = ".", include: str = "", max_results: int = 50, _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]
+    async def execute(self, pattern: str, path: str = ".", include: str = "", max_results: int = 50, _allow_outside: bool = False) -> ToolResult:  # type: ignore[override]  # noqa: E501
         import re
 
         try:
