@@ -344,7 +344,12 @@ async def chat_stream(req: ChatRequest):
 
                         # In 'on' mode, moderate/dangerous tools bypass governance
                         if _should_skip_governance(tool.risk_level):
-                            result = GateResult(allowed=True, requires_approval=False, reason="")
+                            # Still check if the path is outside workspace (needed for allow_outside)
+                            _outside = _get_active_trusted_paths() and any(
+                                isinstance(v, str) and v and (v[0] == "/" or (len(v) >= 2 and v[1] == ":"))
+                                for k, v in params.items() if k in {"path", "pattern", "include", "old_string", "new_string"}
+                            )
+                            result = GateResult(allowed=True, requires_approval=False, reason="", path_traversal=_outside)
                         else:
                             result = gate.check(
                                 tool_name=tool_name,
@@ -437,7 +442,7 @@ async def chat_stream(req: ChatRequest):
                         })
 
                         t0 = time.monotonic()
-                        tool_result = await registry.execute(tool_name, params)
+                        tool_result = await registry.execute(tool_name, params, allow_outside=result.path_traversal)
                         duration = (time.monotonic() - t0) * 1000
 
                         audit.log(ToolAuditEvent(

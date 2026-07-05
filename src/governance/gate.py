@@ -191,7 +191,7 @@ class GovernanceGate:
         # Record the call for rate limiting
         self._call_log[caller_role].append((now, tool_name))
 
-        return GateResult(allowed=True, requires_approval=requires_approval)
+        return GateResult(allowed=True, requires_approval=requires_approval, path_traversal=has_trusted_path)
 
     def get_rate_limit_remaining(self, caller_role: str = "user") -> int:
         """Return how many calls this role can still make this minute."""
