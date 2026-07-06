@@ -6,10 +6,10 @@
 
 ## Quick Navigation
 
-- [Quick Start Guide](../README.md#安装与运行)
-- [Roadmap](../ROADMAP.md)
-- [Changelog](../CHANGELOG.md)
-- [Security Policy](../SECURITY.md)
+- [快速开始](../README.cn.md#安装与运行)
+- [路线图](../ROADMAP.en.md)
+- [变更日志](../CHANGELOG.en.md)
+- [安全策略](../SECURITY.en.md)
 
 ---
 

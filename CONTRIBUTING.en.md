@@ -55,7 +55,7 @@ cd frontend
 npm install
 ```
 
-Copy `.env.example` to `.env` and set at least one API key (see the main [README](README.md)).
+Copy `.env.example` to `.env` and set at least one API key (see the main [README](README.en.md)).
 
 ---
 
