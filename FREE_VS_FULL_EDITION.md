@@ -20,7 +20,7 @@ This article lays out exactly what the MVP includes, and what additional capabil
 The MVP is a focused, working subset:
 
 - **Chat** — SSE-streaming conversations with DeepSeek, OpenAI, and Gemini
-- **Tool Calling** — 9 tools (7 read-only: `read_file`, `list_dir`, `search_content`, `git_status`, `git_diff`, `git_log`, `git_branch`; 2 writable: `write_file`, `edit_file`)
+- **Tool Calling** — 10 tools (7 read-only: `read_file`, `list_dir`, `search_content`, `git_status`, `git_diff`, `git_log`, `git_branch`; 3 writable: `write_file`, `edit_file`, `delete_file`)
 - **Governance Layer** — RBAC (3 roles), rate limiting, injection scan, audit logging
 - **Stats Dashboard** — LLM call tracking with KPIs, trends, budget monitor, session reports
 - **Chat History** — localStorage-based multi-session persistence
@@ -158,10 +158,10 @@ The full edition frontend expands beyond the MVP's basic Chat + Stats pages:
 |-----------|-----------|--------------|
 | **Python source files** | ~30 | **355+** |
 | **Agent modules** | 0 (direct chat only) | **33 specialized agents** |
-| **Tool count** | 9 | **50+** across fs, git, sandbox, browser, code graph, search, etc. |
+| **Tool count** | 10 | **50+** across fs, git, sandbox, browser, code graph, search, etc. |
 | **LLM providers** | 3 (DeepSeek, OpenAI, Gemini) | Same 3 + Ollama, plus model alias/syncer |
 | **Governance** | RBAC + rate limit + injection scan | Full constitution, policy integrity, amendments, cost manager, quality gates |
-| **CI/CD** | None | **9 GitHub Actions workflows** |
+| **CI/CD** | 1 GitHub Actions workflow (lint + test + Docker) | **9 GitHub Actions workflows** |
 | **E2E testing** | None | Playwright suite + harness + human sim |
 | **Memory** | None | Episodic + semantic + tiered memory |
 | **Knowledge base** | None | Vector-embedded knowledge with search |

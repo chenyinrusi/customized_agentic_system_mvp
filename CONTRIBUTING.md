@@ -70,7 +70,7 @@ Copy `.env.example` to `.env` and set at least one API key (see the main [README
 │   ├── stats/        Call tracking and cost estimation
 │   ├── tools/        Tool registry + implementations
 │   └── utils/        Logging and Prometheus metrics
-├── frontend/         Next.js 14 + React 18 + Tailwind
+├── frontend/         Next.js 15 + React 19 + Tailwind
 ├── tests/            Backend pytest suite
 └── docs/             Extended documentation
 ```

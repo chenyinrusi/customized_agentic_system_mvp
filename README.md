@@ -244,3 +244,4 @@ docker-compose up --build
 - [路线图](ROADMAP.md)
 - [变更日志](CHANGELOG.md)
 - [安全策略](SECURITY.md)
+- [贡献指南](CONTRIBUTING.md)

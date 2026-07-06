@@ -253,8 +253,8 @@ This builds and launches both backend (:8020) and frontend (:3000).
                                               │
                                      ┌────────▼─────────┐
                                      │  Tool Registry   │
-                                     │  9 tools total   │
-                                     │  (7 read + 2 write)
+                                     │  10 tools total  │
+                                     │  (7 read + 3 write)
                                      └──────────────────┘
 ```
 
@@ -265,3 +265,4 @@ This builds and launches both backend (:8020) and frontend (:3000).
 - [Roadmap](ROADMAP.en.md)
 - [Changelog](../CHANGELOG.md)
 - [Security Policy](SECURITY.en.md)
+- [Contributing](../CONTRIBUTING.md)

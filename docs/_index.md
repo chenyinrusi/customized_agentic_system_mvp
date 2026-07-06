@@ -28,7 +28,7 @@ governance, sandbox execution, and more. This MVP focuses on two capabilities:
 ## Architecture
 
 ```
-Frontend (Next.js 14)  ◄── SSE ──►  Backend (FastAPI)
+Frontend (Next.js 15)  ◄── SSE ──►  Backend (FastAPI)
     Chat + Stats                        /chat  /stats
                                         /health
 
@@ -49,7 +49,7 @@ Backend Runtime:
 | `src/llm/` | Base adapter, DeepSeek, OpenAI, Gemini, factory |
 | `src/stats/` | StatsTracker, LLMCallRecord, cost estimation |
 | `src/utils/` | Logging setup |
-| `frontend/` | Next.js 14 + Tailwind — Chat + Stats pages |
+| `frontend/` | Next.js 15 + Tailwind — Chat + Stats pages |
 
 ---
 
