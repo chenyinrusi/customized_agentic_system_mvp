@@ -11,14 +11,17 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
 ]
-keywords = ["ai", "agent", "llm", "chat", "stats"]
+keywords = ["ai", "agent", "llm", "chat", "stats", "governance", "tool-calling", "agentic", "fastapi", "nextjs"]
 
 [project.optional-dependencies]
 dev = [
